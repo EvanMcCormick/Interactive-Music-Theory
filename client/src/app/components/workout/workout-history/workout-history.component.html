@@ -1,0 +1,70 @@
+<section class="history" aria-label="History">
+  <header>
+    <span class="caption">{{ caption }} · History</span>
+    @if (ladder) {
+      <span class="ladder">
+        @if (ladder.passed !== null) {
+          Passed <strong>✓{{ ladder.passed }}</strong> ·
+        }
+        next step <strong>♩ = {{ ladder.next }}</strong>
+      </span>
+    }
+    <span class="total">{{ rows.length }} {{ rows.length === 1 ? 'run' : 'runs' }} · {{ minutes }} min played</span>
+  </header>
+
+  @if (trend) {
+    <svg class="trend" [attr.viewBox]="'0 0 ' + trendBox.width + ' ' + trendBox.height" preserveAspectRatio="none" role="img" aria-label="Accuracy, latest scored runs">
+      <line class="pass" x1="0" [attr.x2]="trendBox.width" [attr.y1]="passY" [attr.y2]="passY" />
+      <polyline [attr.points]="trend" />
+    </svg>
+  }
+
+  @if (loading) {
+    <p class="empty">Reading the history…</p>
+  } @else if (rows.length === 0) {
+    <p class="empty">No runs of this exercise yet. Every run is kept; with Listen on, each is scored.</p>
+  } @else {
+    <table>
+      <thead>
+        <tr>
+          <th>When</th>
+          <th>Key</th>
+          <th>♩</th>
+          <th>Result</th>
+          <th>Timing</th>
+          <th><span class="hidden">Open</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows; track row.run.id) {
+          <tr [class.passed]="row.passed">
+            <td>{{ row.when }}</td>
+            <td>{{ row.key }}</td>
+            <td [title]="row.offLadder ? 'Between the ladder\'s steps: kept, but it moves no ladder' : ''">
+              {{ row.tempo }}{{ row.offLadder ? '*' : '' }}
+            </td>
+            <td>
+              {{ row.result }}
+              @if (row.passed) {
+                <span class="tick" title="Passed its step">✓</span>
+              }
+            </td>
+            <td>{{ row.timing }}</td>
+            <td>
+              @if (row.openable) {
+                <button type="button" (click)="open(row)">Open</button>
+              } @else if (row.note) {
+                <span class="note" [title]="row.note">numbers only</span>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+
+  <footer>
+    <button type="button" [disabled]="rows.length === 0" (click)="clear('exercise')">Clear this exercise's history</button>
+    <button type="button" (click)="clear('all')">Clear all ten</button>
+  </footer>
+</section>

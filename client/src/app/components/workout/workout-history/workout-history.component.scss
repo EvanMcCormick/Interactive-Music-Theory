@@ -1,0 +1,120 @@
+// An exercise's history, on the page's dark surface: flat, the ladder's step and a pass in the stage's green.
+:host {
+  display: block;
+  --history-pass: #27ae60;
+}
+
+.history {
+  display: grid;
+  gap: 0.75rem;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 1.5rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 6px;
+  background: var(--workout-raised, #34495e);
+
+  .caption {
+    flex: 1;
+    font-weight: 600;
+  }
+
+  .ladder,
+  .total {
+    color: var(--workout-muted, #adbcc8);
+
+    strong {
+      color: var(--workout-ink, #ecf0f1);
+    }
+  }
+}
+
+.trend {
+  width: 100%;
+  max-width: 30rem;
+  height: 3rem;
+  // A run at 100% lies on the top edge: its stroke is drawn whole.
+  overflow: visible;
+
+  .pass {
+    stroke: var(--history-pass);
+    stroke-dasharray: 4 4;
+    stroke-width: 1;
+    vector-effect: non-scaling-stroke;
+  }
+
+  polyline {
+    fill: none;
+    stroke: var(--workout-current, #3498db);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+.empty {
+  margin: 0;
+  color: var(--workout-muted, #adbcc8);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+
+  th,
+  td {
+    padding: 0.3rem 0.6rem;
+    text-align: left;
+    border-bottom: 1px solid var(--workout-line, #46617c);
+  }
+
+  th {
+    font-weight: 600;
+    color: var(--workout-muted, #adbcc8);
+  }
+
+  tr.passed .tick {
+    color: var(--history-pass);
+    font-weight: 700;
+  }
+
+  .note {
+    color: var(--workout-muted, #adbcc8);
+    font-size: 0.85rem;
+  }
+
+  .hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+footer {
+  display: flex;
+  gap: 0.5rem;
+}
+
+button {
+  font: inherit;
+  border: 1px solid transparent;
+  background: none;
+  color: inherit;
+  padding: 0.3rem 0.65rem;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: var(--workout-line, #46617c);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
