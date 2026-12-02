@@ -71,7 +71,12 @@ const routes: Routes = [
   },
   // `/songs` and `/songs/:id`, lazy for the same reason: ProseMirror, and Tone for the sheet's audition, stay in the
   // songs chunks. Declared beside their pages so their spec resolves these very routes.
-  ...SONG_ROUTES
+  ...SONG_ROUTES,
+  // Lazy: the workout's generator and its own alphaTab instance stay in its chunk.
+  {
+    path: 'workout',
+    loadComponent: () => import('./app/components/workout/workout.component').then(m => m.WorkoutComponent)
+  }
 ];
 
 bootstrapApplication(AppComponent, {

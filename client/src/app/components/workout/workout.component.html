@@ -1,0 +1,183 @@
+<div class="workout">
+  <header class="toolbar">
+    <label>
+      Mode
+      <select [value]="page.state.modeId" (change)="workout.setMode(valueOf($event))">
+        @for (group of modeGroups; track group.group) {
+          <optgroup [label]="group.group">
+            @for (mode of group.modes; track mode.id) {
+              <option [value]="mode.id" [selected]="mode.id === page.state.modeId">{{ mode.name }}</option>
+            }
+          </optgroup>
+        }
+      </select>
+    </label>
+    <label>
+      Key
+      <select (change)="workout.setTonic(numberOf($event))">
+        @for (name of page.tonicNames; track $index) {
+          <option [value]="$index" [selected]="$index === page.state.tonic">{{ name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Instrument
+      <select (change)="workout.setInstrument($any(valueOf($event)))">
+        @for (instrument of instruments; track instrument.id) {
+          <option [value]="instrument.id" [selected]="instrument.id === page.state.instrument">{{ instrument.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      Tuning
+      <select (change)="workout.setTuning(valueOf($event))">
+        @for (tuning of page.tunings; track tuning.id) {
+          <option [value]="tuning.id" [selected]="tuning.id === page.tuning.id">{{ tuning.label }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      ♩ =
+      <input
+        type="number"
+        class="tempo"
+        [min]="tempoRange.min"
+        [max]="tempoRange.max"
+        [value]="page.state.tempo"
+        (change)="workout.setTempo(numberOf($event))"
+      />
+    </label>
+    <span class="spacer"></span>
+    <button type="button" [class.current]="page.state.selection === 'hearIt'" (click)="workout.select('hearIt')">Hear it</button>
+    <button type="button" [disabled]="!page.view" (click)="openInComposer()">Open in Composer</button>
+  </header>
+
+  <section class="loop" aria-label="Chord loop">
+    <span class="caption">Loop</span>
+    @for (chip of page.loop; track $index) {
+      <span class="chip-holder">
+        <button
+          type="button"
+          class="chip"
+          [class.current]="editing === $index"
+          [attr.aria-expanded]="editing === $index"
+          [title]="'Change chord ' + ($index + 1)"
+          (click)="toggleChip($index)"
+        >
+          <span class="numeral">{{ chip.numeral }}</span> {{ chip.name }}
+        </button>
+        @if (editing === $index) {
+          <div class="picker" role="listbox" [attr.aria-label]="'Chord ' + ($index + 1)">
+            @for (option of page.loopOptions; track $index) {
+              <button
+                type="button"
+                role="option"
+                [class.current]="isCurrentChord(option.chord)"
+                [attr.aria-selected]="isCurrentChord(option.chord)"
+                (click)="pickChord(option.chord)"
+              >
+                <span class="numeral">{{ option.numeral }}</span> {{ option.name }}
+              </button>
+            }
+          </div>
+        }
+      </span>
+    }
+    @if (page.loopEdited) {
+      <button type="button" class="reset" (click)="workout.resetLoop()">Reset loop</button>
+    }
+  </section>
+
+  <div class="body">
+    <nav class="exercises" aria-label="Exercises">
+      @if (page.characteristic) {
+        <p class="characteristic">
+          {{ page.scales.modeName }}'s colour is its <strong>{{ page.characteristic }}</strong>, against
+          {{ page.scales.compareWithName }}.
+        </p>
+      }
+      <ol>
+        @for (exercise of page.exercises; track exercise.number) {
+          <li>
+            <button type="button" [class.current]="page.state.selection === exercise.number" (click)="workout.select(exercise.number)">
+              <span class="number">{{ exercise.number }}</span>
+              <span class="title">{{ exercise.title }}</span>
+              @if (exercise.replaces) {
+                <span class="stand-in" title="A stand-in">*</span>
+              }
+            </button>
+          </li>
+        }
+      </ol>
+    </nav>
+
+    <main class="stage">
+      <div class="transport">
+        <button type="button" class="play" [disabled]="!page.view" (click)="playPause()">{{ playing ? 'Pause' : 'Play' }}</button>
+        <button type="button" [disabled]="!page.view" (click)="stop()">Stop</button>
+        <span class="modes" role="radiogroup" aria-label="Play">
+          @for (mode of playModes; track mode.id) {
+            <button
+              type="button"
+              role="radio"
+              [attr.aria-checked]="page.state.playMode === mode.id"
+              [class.current]="page.state.playMode === mode.id"
+              [disabled]="mode.id === 'all' && page.state.selection === 'hearIt'"
+              (click)="workout.setPlayMode(mode.id)"
+            >
+              {{ mode.name }}
+            </button>
+          }
+        </span>
+        <label class="metronome">
+          <input type="checkbox" [checked]="page.state.metronome" (change)="workout.setMetronome($any($event.target).checked)" />
+          Metronome
+        </label>
+        <span class="hint">Space plays and pauses</span>
+      </div>
+
+      @if (page.error) {
+        <p class="error" role="alert">This workout cannot be built: {{ page.error }}.</p>
+      }
+      @if (page.state.selection !== 'hearIt') {
+        @for (exercise of page.exercises; track exercise.number) {
+          @if (exercise.number === page.state.selection && exercise.notice) {
+            <p class="notice">{{ exercise.notice }}</p>
+          }
+        }
+      } @else {
+        <p class="notice">
+          Hear it: {{ page.scales.compareWithName }} up and down, then {{ page.scales.modeName }} - listen for the
+          {{ page.characteristic }}, marked ◆.
+        </p>
+      }
+
+      <!-- Above the score, which runs to four systems: the neck stays in sight while it plays. -->
+      <app-workout-neck
+        [tuning]="page.tuning.tuning"
+        [dots]="neck.dots"
+        [window]="neck.window"
+        [lit]="neck.lit"
+        [characteristic]="page.characteristicInterval"
+      />
+
+      <app-workout-score
+        #score
+        [view]="page.view"
+        [chordNames]="chordNames"
+        [looping]="page.state.playMode === 'loop'"
+        [metronome]="page.state.metronome"
+        (beatPlayed)="onBeatPlayed($event)"
+        (finished)="onFinished()"
+        (playingChange)="onPlayingChange($event)"
+      />
+
+
+      <p class="key">
+        <span class="swatch root"></span> chord root <span class="swatch chord"></span> chord tone
+        <span class="swatch mode"></span> other mode note <span class="swatch characteristic"></span>
+        {{ page.characteristic }} (◆ over the chord, ◇ in it)
+      </p>
+    </main>
+  </div>
+</div>

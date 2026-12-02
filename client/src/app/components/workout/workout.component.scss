@@ -1,0 +1,242 @@
+// The Mode Workout page. Flat controls - colour only on what is current - on the progression page's dark surfaces, with
+// the app's one blue for "this one". The score and the neck are drawn on light panels of their own.
+:host {
+  --workout-surface: #2c3e50;
+  --workout-raised: #34495e;
+  --workout-ink: #ecf0f1;
+  --workout-muted: #adbcc8;
+  --workout-line: #46617c;
+  --workout-current: #3498db;
+  --workout-current-ink: #fff;
+  --workout-amber: #f5b041;
+  display: block;
+  min-height: 100%;
+  padding: 1rem 1.25rem 2rem;
+  background: var(--workout-surface);
+  color: var(--workout-ink);
+}
+
+button {
+  font: inherit;
+  border: 1px solid transparent;
+  background: none;
+  color: inherit;
+  padding: 0.3rem 0.65rem;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: var(--workout-line);
+  }
+
+  &.current {
+    background: var(--workout-current);
+    color: var(--workout-current-ink);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+select,
+input[type='number'] {
+  font: inherit;
+  color: #1b2631;
+  padding: 0.2rem 0.3rem;
+  border: 1px solid var(--workout-line);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--workout-muted);
+  }
+
+  .tempo {
+    width: 4.5rem;
+  }
+
+  .spacer {
+    flex: 1;
+  }
+}
+
+.loop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.9rem 0;
+
+  .caption {
+    color: var(--workout-muted);
+    margin-right: 0.3rem;
+  }
+
+  .chip-holder {
+    position: relative;
+  }
+
+  .chip {
+    border-color: var(--workout-line);
+  }
+
+  .numeral {
+    font-weight: 600;
+  }
+
+  .picker {
+    position: absolute;
+    z-index: 5;
+    top: calc(100% + 4px);
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(7, auto);
+    gap: 0.2rem;
+    padding: 0.4rem;
+    background: var(--workout-raised);
+    border: 1px solid var(--workout-line);
+    border-radius: 6px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+    white-space: nowrap;
+  }
+
+  .reset {
+    color: var(--workout-muted);
+  }
+}
+
+.body {
+  display: grid;
+  grid-template-columns: minmax(14rem, 18rem) 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.exercises {
+  .characteristic {
+    margin: 0 0 0.6rem;
+    color: var(--workout-muted);
+
+    strong {
+      color: var(--workout-amber);
+    }
+  }
+
+  ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  button {
+    display: flex;
+    gap: 0.5rem;
+    width: 100%;
+    text-align: left;
+  }
+
+  .number {
+    min-width: 1.4rem;
+    text-align: right;
+    color: var(--workout-muted);
+  }
+
+  .current .number {
+    color: inherit;
+  }
+
+  .stand-in {
+    margin-left: auto;
+    color: var(--workout-amber);
+  }
+}
+
+.stage {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.transport {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+
+  .play {
+    min-width: 4.5rem;
+    border-color: var(--workout-line);
+  }
+
+  .modes {
+    display: inline-flex;
+    gap: 0.15rem;
+  }
+
+  .metronome {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+
+  .hint {
+    color: var(--workout-muted);
+    font-size: 0.85rem;
+  }
+}
+
+.notice {
+  margin: 0;
+  color: var(--workout-muted);
+}
+
+.error {
+  margin: 0;
+  color: #f1948a;
+}
+
+.key {
+  margin: 0;
+  color: var(--workout-muted);
+  font-size: 0.85rem;
+
+  .swatch {
+    display: inline-block;
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 50%;
+    margin: 0 0.15rem 0 0.6rem;
+    vertical-align: -0.05rem;
+
+    &.root {
+      background: #c0392b;
+    }
+
+    &.chord {
+      background: #2471a3;
+    }
+
+    // `NOTE_COLOURS`, as the tab draws them.
+    &.mode {
+      background: #566573;
+      box-shadow: 0 0 0 1px #adbcc8;
+    }
+
+    &.characteristic {
+      background: #d68910;
+    }
+  }
+}
