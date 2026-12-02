@@ -7,10 +7,10 @@ stage and listening - implemented to [2026-12-01-mode-workout-w4.md](2026-12-01-
 2026-12-01, with its real-take fixtures and real-microphone checks still owed by hand. W5 - history and the tempo
 ladder - implemented to [2026-12-02-mode-workout-w5.md](2026-12-02-mode-workout-w5.md) and on `main` since 2026-12-02,
 its hand checks still owed with W4's. W6 - tuning listening against real takes, Part 6 - agreed with the user on
-2026-12-02 and planned to [2026-12-02-mode-workout-w6.md](2026-12-02-mode-workout-w6.md), its code run first; not yet
-built, and its tuning waits on takes only the user can play. Agreed with the user on 2026-12-01 in a brainstorming
-session, section by section. What building W1-W5 corrected and what planning W4-W6 changed are at the end of this
-document.
+2026-12-02, planned to [2026-12-02-mode-workout-w6.md](2026-12-02-mode-workout-w6.md), and its code - corrections,
+Save takes, the takes fixture and its spec - on `main` since 2026-12-02; its tuning waits on takes only the user can
+play. Agreed with the user on 2026-12-01 in a brainstorming session, section by section. What building W1-W6 corrected
+and what planning W4-W6 changed are at the end of this document.
 
 A practice page that teaches a mode by playing it with you. It is a call-and-response drill over a chord loop: the app
 plays one bar (MY TURN), you play it back three times over the same chord (YOUR TURN). There are ten exercises, each
@@ -541,3 +541,39 @@ yet.
 missed, late - and nothing else; each response held 79,380 samples (3.6 s); a correction of the wrong note to right
 took the run from 94% to 96% and its cell from poor to good, and As heard put it back; after a reload the run could
 still be corrected and Save takes said its audio was gone. Suite: **4,958 specs**. No real take has been played.
+
+## What building W6 corrected
+
+W6's code landed on 2026-12-02 as six commits, test first, to the plan (its Tasks 1-6), and this record; the user asked
+for it to be run once the plan was on main. The commits are the ones the plan was proven with, put onto the plan's own
+commit unchanged: the client matched the proven branch file for file. Suite: **4,958 specs, 0 failures**, against
+W5's 4,932; the app and the specs type-check. The `/workout` chunk is 126.4 kB (117.6 kB after W5); the first bundle
+is unchanged at 823.42 kB. No code changed while verifying.
+
+**Plan Task 7 (verification), performed 2026-12-02 in the browser pane with W4's stand-in mic,** calibrated at 110 ms.
+All six checks came out as the plan says:
+1. Exercise 1 at 100 BPM with the three planted mistakes: one run at 94%, marked wrong, missed and late - those, and
+   nothing else.
+2. Each of its twelve responses held 79,380 samples of audio and what Basic Pitch reported (5 or 6 notes).
+3. Opened: the first response's four notes in the mark colours, the second red; the palette with As heard disabled.
+4. The second note set Right: 96%, and History read "96% ✓ · 1 corrected" - the count added while planning, now seen.
+   As heard: 94% again, nothing corrected.
+5. Save takes built `take-lydian-ex1-100bpm-2026-12-02-1551.json`, 2.55 MB, twelve responses each with audio,
+   detections, the marks heard and the truth; read back in the page, since the pane saves no downloads. The mic's
+   label was empty - the stand-in has none - so the take's `device` is null.
+6. Reloaded: the run was there and could still be corrected (96% again); Save takes disabled, its title saying why.
+
+Seen in passing, not W6's and not changed:
+- **The 94% run passed ♩ = 100.** Its worst response was 75% - three of four - exactly W5's line, and 94% is over 90%.
+  W5's rule as designed; worth knowing when reading a stand-in run's ✓.
+- **alphaTab logs `InvalidStateError: cannot call stop without calling start first`** from its AudioWorklet output's
+  pause - the error diagnosed in composer M2, a pause before its buffer source has started. Nothing on the page went
+  wrong with it; W6 does not touch playback.
+
+**Not done - the point of W6, and the user's:**
+- **Plan Task 8, real takes:** exercises 1 and 10 of A Lydian at 80 and 100 BPM, as written and with called-out
+  mistakes, on guitar and bass; corrected, saved outside the repository, frozen with the script. This replaces W4's
+  Task 16. Until then `real-takes.fixture.ts` holds the stand-in take.
+- **Plan Task 9, the tuning:** `ON_TIME_SHARE`, `COST`, perhaps a filter - only against those takes.
+- **Plan Task 10, W6's hand checks**, and still from earlier: W5 Task 11, W4 Task 17 (the real-microphone checks), and
+  W1-W2's loop ear check and listen-through.
