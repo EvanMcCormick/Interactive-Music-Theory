@@ -1,4 +1,4 @@
-import { BarRhythm, RhythmLevel } from '../models/mode-workout.model';
+import { BarRhythm, NoteValue, RhythmLevel } from '../models/mode-workout.model';
 
 /**
  * How busy each exercise's call bars are (design, Part 1): the tempo stays where it is set and the rhythm climbs,
@@ -33,4 +33,10 @@ const BAR_RHYTHMS: Readonly<Record<RhythmLevel, BarRhythm>> = {
 /** A rhythm level as a bar of 4/4 writes it. */
 export function barRhythmOf(level: RhythmLevel): BarRhythm {
   return BAR_RHYTHMS[level];
+}
+
+/** A bar of a rhythm level, note by note: what a generated call bar writes. */
+export function barValuesOf(level: RhythmLevel): NoteValue[] {
+  const { notesPerBar, duration, tuplet } = BAR_RHYTHMS[level];
+  return Array.from({ length: notesPerBar }, () => ({ duration, tuplet: tuplet ? { ...tuplet } : null }));
 }

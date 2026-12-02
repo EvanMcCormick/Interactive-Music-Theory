@@ -80,11 +80,15 @@ export type WorkoutFamily =
 /** How busy a bar is. The tempo stays put; the rhythm level is what climbs. */
 export type RhythmLevel = 'quarter' | 'eighth' | 'triplet' | 'sixteenth' | 'sextuplet';
 
-/** A rhythm level as a bar of 4/4 writes it: so many notes, each of this value, in this tuplet. */
-export interface BarRhythm {
-  notesPerBar: number;
+/** One note's written value: a duration, in a tuplet or not. */
+export interface NoteValue {
   duration: DurationValue;
   tuplet: Tuplet | null;
+}
+
+/** A rhythm level as a bar of 4/4 writes it: so many notes, each of this value. */
+export interface BarRhythm extends NoteValue {
+  notesPerBar: number;
 }
 
 /** Where a note sits against the chord under it: what colours it (W2). */
