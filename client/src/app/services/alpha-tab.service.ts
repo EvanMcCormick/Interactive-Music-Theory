@@ -489,6 +489,30 @@ export class AlphaTabService {
     this.api?.postRenderFinished.on(() => this.ngZone.run(() => handler()));
   }
 
+  /**
+   * Notify as the player moves onto each beat - the beat the cursor is on, of the first track drawn. At a fast rhythm
+   * that is ten or more times a second, so a handler keeps its work to what changed.
+   */
+  onPlayedBeatChanged(handler: (beat: alphaTab.model.Beat) => void): void {
+    this.api?.playedBeatChanged.on(beat => this.ngZone.run(() => handler(beat)));
+  }
+
+  /**
+   * Notify when playback reaches the end of the score. **Also at every pass while looping**: the synth raises it before
+   * jumping back (`AlphaSynth` "Finished playback (main looping)", `alphaTab.core.mjs` ~36500 in 1.8). Not on `stop`.
+   */
+  onPlayerFinished(handler: () => void): void {
+    this.api?.playerFinished.on(() => this.ngZone.run(() => handler()));
+  }
+
+  /**
+   * Notify once a render's MIDI has loaded and the player can play it. A `play` asked for straight after `renderScore`
+   * plays the score before, or nothing; one asked for here plays the score just drawn.
+   */
+  onMidiLoaded(handler: () => void): void {
+    this.api?.midiLoaded.on(() => this.ngZone.run(() => handler()));
+  }
+
   /** Positions of rendered beats and notes, valid after a render completes. */
   getBoundsLookup(): alphaTab.rendering.BoundsLookup | null {
     return this.api?.boundsLookup ?? null;
