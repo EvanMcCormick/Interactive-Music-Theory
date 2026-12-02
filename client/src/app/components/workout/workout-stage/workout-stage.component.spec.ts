@@ -101,6 +101,18 @@ describe('WorkoutStageComponent', () => {
       expect(component.verdictLine).toBe('Attempt 1: 3 of 4 right · 40 ms late on average · 1 extra');
     });
 
+    it("speaks of the attempt on screen, or the one before it, never a later one from an earlier pass", () => {
+      const earlier = { state: 'done' as const, verdict: { notes: [right, right, right, missed], extras: 0, accuracy: 0.75, meanOffsetMs: 0 } };
+      // Bar 3 (attempt 2) is being played again: its verdict is pending; attempt 3's is left from the pass before.
+      fixture.componentRef.setInput('verdicts', { 2: earlier, 3: { state: 'pending' }, 4: earlier });
+      fixture.detectChanges();
+      expect(component.verdictLine).toBe('Attempt 1: 3 of 4 right');
+      // Bar 2 (attempt 1), stopped part way.
+      fixture.componentRef.setInput('verdicts', { 2: { state: 'unavailable', reason: 'Stopped before the bar ended.' }, 3: earlier, 4: earlier });
+      clock.next({ timeMs: 9_000, playing: false, stampMs: performance.now() });
+      expect(component.verdictLine).toBe('Attempt 1: no verdict - Stopped before the bar ended.');
+    });
+
     it('shows no dots over a call, nor when not listening', () => {
       clock.next({ timeMs: 6_000, playing: false, stampMs: performance.now() });
       expect(component.dots).toBeNull();

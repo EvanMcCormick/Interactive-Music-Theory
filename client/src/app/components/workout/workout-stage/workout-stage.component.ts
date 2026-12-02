@@ -263,15 +263,17 @@ export class WorkoutStageComponent implements OnChanges, OnDestroy {
 
     // The call's three response bars: a call is followed by them, a response is `attempt` bars after its call.
     const call = turn?.tone === 'call' ? bar : turn?.attempt ? bar - turn.attempt : null;
-    let line = '';
+    const verdictOf = (number: number): AttemptVerdict | undefined =>
+      this.listening && call !== null ? this.verdicts[call + number] : undefined;
     this.circles = [1, 2, 3].map(number => {
       const state = !turn?.attempt ? '' : number < turn.attempt ? 'done' : number === turn.attempt ? 'current' : '';
-      const verdict = this.listening && call !== null ? this.verdicts[call + number] : undefined;
-      if (verdict?.state === 'done') line = verdictLineOf(number, verdict.verdict);
-      if (verdict?.state === 'unavailable') line = `Attempt ${number}: no verdict - ${verdict.reason}`;
+      const verdict = verdictOf(number);
       return { number, state, grade: gradeOf(verdict), title: verdict?.state === 'done' ? `${Math.round(verdict.verdict.accuracy * 100)}%` : '' };
     });
-    this.verdictLine = line;
+    // The attempt on screen once its verdict is in, else the one before it - never a later one, which on a second
+    // pass is the pass before's. Over a call, the latest of its three.
+    const spoken = turn?.attempt ? [turn.attempt, turn.attempt - 1] : [3, 2, 1];
+    this.verdictLine = spoken.map(number => attemptLineOf(number, verdictOf(number))).find(line => line !== '') ?? '';
   }
 
   private shownAt(stage: Stage, bar: number): Shown {
@@ -305,6 +307,12 @@ function gradeOf(verdict: AttemptVerdict | undefined): AttemptCircle['grade'] {
   if (verdict.state === 'unavailable') return 'unavailable';
   const accuracy = verdict.verdict.accuracy;
   return accuracy >= GOOD_ACCURACY ? 'good' : accuracy >= FAIR_ACCURACY ? 'fair' : 'poor';
+}
+
+function attemptLineOf(attempt: number, verdict: AttemptVerdict | undefined): string {
+  if (verdict?.state === 'done') return verdictLineOf(attempt, verdict.verdict);
+  if (verdict?.state === 'unavailable') return `Attempt ${attempt}: no verdict - ${verdict.reason}`;
+  return '';
 }
 
 function verdictLineOf(attempt: number, verdict: BarVerdict): string {
