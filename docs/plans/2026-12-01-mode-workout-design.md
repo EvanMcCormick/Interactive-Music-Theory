@@ -382,6 +382,7 @@ finale played as written scored 87-100% a bar, every loss a ringing semitone nei
 tuned until real guitar and bass takes are frozen as fixtures (plan Task 16). The real-mic hand checks (plan Task 17)
 are owed.
 
-**Open:** when playback stops or a run ends the stage returns to READY, and the marks of what was just played leave the
-screen until those bars play again. Whether it should hold the last bar or offer a review is the user's to decide
-(plan Task 15).
+**After a stop the stage holds the last bar played** (the user's choice, 2026-12-01). Proving found that the stage went
+back to its lead-in when the player stopped - alphaTab puts itself back at the start - taking the marks of what was
+just played off screen. It now keeps the last bar past the lead-in that played, with its dots, circles and verdict
+line, until Play is pressed again or the exercise or tempo changes.

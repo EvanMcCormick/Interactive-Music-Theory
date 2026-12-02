@@ -22,7 +22,7 @@ bleed - plays as five bars through the workout's own player and is kept per devi
 planning W4 changed", which this plan writes alongside. W1-W3 are on main since 2026-12-01 (68e7897).
 
 **Proven first.** Every task below was run in the worktree before this plan was written, from a clean tree on 68e7897,
-in order: each spec failed first, then passed, and was committed. The full suite then passed - **4,880 specs** - the
+in order: each spec failed first, then passed, and was committed. The full suite then passed - **4,883 specs** - the
 production build was clean, with the listening worker as its own chunk, and the page was driven in the browser with a
 synthesized stand-in mic (Task 15 says how, and what it showed). The code here is that code. **No real microphone was
 used**: the real-mic checks are Task 17, and they are the user's.
@@ -31,12 +31,13 @@ used**: the real-mic checks are Task 17, and they are the user's.
 
 ## Decisions
 
-Two were the user's (2026-12-01), asked while W4 was being planned:
+Three were the user's (2026-12-01), asked while W4 was being planned:
 
 | Question | Decision |
 |---|---|
 | The video's interface - when? | **Fold it into W4.** The stage ships with listening, since the marks are drawn on it. |
 | How close to the video? | **The video's stage.** An app-drawn stage, one big bar at a time: a YOUR TURN label and a 1-2-3 attempt counter, a large chord letter, a header strip (exercise n/10 and title, chord, next chord, BPM), a NEXT preview and a ten-exercise progress strip. alphaTab still plays the sound; the composer still gets the full tab. |
+| After a stop, what does the stage show? | **Hold the last bar.** The stage keeps the last bar played, with its marks, until Play. Asked after proving found that going back to the lead-in took the marks off screen. |
 
 The rest were settled while proving the code. The ones that change the design are written into it now (see
 **Corrections to the design**); the others are how the code reads.
@@ -3160,6 +3161,10 @@ while it is played, the verdict's once it lands - and a line says "Attempt 1: 3 
 The tab is an `ng-template` drawn twice, for the bar and for NEXT. The playhead moves on `requestAnimationFrame`
 outside Angular's zone and checks only the stage.
 
+**When the player stops, the stage holds the last bar played** (the user's choice): alphaTab puts itself back at the
+start on a stop, and at the end of a run, so the stage keeps the last bar past the lead-in that played, with its dots,
+circles and verdict line, until Play is pressed again or the exercise or tempo changes. A pause shows where it paused.
+
 **Files:**
 - Create: `client/src/app/components/workout/workout-stage/workout-stage.component.ts`
 - Create: `client/src/app/components/workout/workout-stage/workout-stage.component.html`
@@ -3280,6 +3285,42 @@ describe('WorkoutStageComponent', () => {
       fixture.componentRef.setInput('listening', false);
       fixture.detectChanges();
       expect(component.dots).toBeNull();
+    });
+  });
+
+  describe('after a stop', () => {
+    const now = (timeMs: number, playing: boolean): PlaybackClock => ({ timeMs, playing, stampMs: performance.now() });
+
+    beforeEach(() => {
+      // Bar 2, the first response, playing; then the player stops, which puts it back at the start.
+      clock.next(now(9_000, true));
+      clock.next(now(0, false));
+    });
+
+    it('holds the last bar played, with its marks, instead of going back to the lead-in', () => {
+      expect(component.shown.turn?.attempt).toBe(1);
+      expect(component.playheadX).toBeNull();
+      fixture.componentRef.setInput('listening', true);
+      fixture.componentRef.setInput('verdicts', { 2: { state: 'unavailable', reason: 'Stopped before the bar ended.' } });
+      fixture.detectChanges();
+      expect(component.verdictLine).toBe('Attempt 1: no verdict - Stopped before the bar ended.');
+    });
+
+    it('holds the last bar of a run that played to the end, past the player putting itself back at the start', () => {
+      clock.next(now(66_000, true));
+      clock.next(now(0, true));
+      clock.next(now(0, false));
+      expect(component.shown.turn?.attempt).toBe(3);
+    });
+
+    it('lets go on Play, and for another exercise or tempo', () => {
+      clock.next(now(0, true));
+      expect(component.shown.turn).toBeNull();
+      clock.next(now(9_000, true));
+      clock.next(now(0, false));
+      fixture.componentRef.setInput('stage', stageOf(exerciseViewOf(workout, 2), ['A Maj', 'B Maj', 'A Maj', 'G♯ min']));
+      fixture.detectChanges();
+      expect(component.shown.turn).toBeNull();
     });
   });
 
@@ -3460,6 +3501,11 @@ export class WorkoutStageComponent implements OnChanges, OnDestroy {
   private frame: number | null = null;
   /** The view bar `shown` was drawn for; -1 before any. */
   private shownBar = -1;
+  /**
+   * The last bar past the lead-in that played, held on screen once the player stops - it puts itself back at the start -
+   * so the marks of what was just played stay readable. Let go on Play, and for another exercise or tempo.
+   */
+  private heldBar: number | null = null;
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['clock']) {
@@ -3469,6 +3515,7 @@ export class WorkoutStageComponent implements OnChanges, OnDestroy {
     if (changes['exercises'] || changes['selection']) this.caption = this.captionOf();
     if (changes['stage'] || changes['stringCount']) {
       this.shownBar = -1;
+      if (changes['stage']) this.heldBar = null;
       this.follow();
     } else if (changes['live'] || changes['verdicts'] || changes['listening']) {
       this.refreshMarks();
@@ -3495,6 +3542,7 @@ export class WorkoutStageComponent implements OnChanges, OnDestroy {
   }
 
   private onClock(clock: PlaybackClock): void {
+    if (clock.playing && !this.latest.playing) this.heldBar = null;
     this.latest = clock;
     if (clock.playing) this.startFrames();
     else this.stopFrames();
@@ -3522,8 +3570,13 @@ export class WorkoutStageComponent implements OnChanges, OnDestroy {
     const stage = this.stage;
     const barCount = stage?.bars.length ?? 0;
     const position = stage ? stagePositionOf(clockTimeOf(this.latest, performance.now()), this.tempo, barCount) : null;
-    // Stopped, or run past the end: the lead-in, waiting.
-    const bar = position?.bar ?? 0;
+    let bar = position?.bar ?? 0;
+    if (this.latest.playing) {
+      if (bar > 0) this.heldBar = bar;
+    } else if (bar === 0) {
+      // Stopped: the bar last played, or before any, the lead-in, waiting.
+      bar = this.heldBar ?? 0;
+    }
     if (bar !== this.shownBar) {
       this.shownBar = bar;
       this.shown = stage ? this.shownAt(stage, bar) : blankShown();
@@ -4111,7 +4164,7 @@ function drawnBarOf(bar: StageBar, stringCount: number): DrawnBar {
 }
 ```
 
-**Step 4: Run it to see it pass** - 9 specs.
+**Step 4: Run it to see it pass** - 12 specs.
 
 **Step 5: Commit**
 
@@ -4801,7 +4854,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 cd client; npx ng test --watch=false --browsers=ChromeHeadless
 ```
 
-Expected: every spec passes - 4,880 when this was planned (W3 left 4,782; W4 adds 98).
+Expected: every spec passes - 4,883 when this was planned (W3 left 4,782; W4 adds 101).
 
 ```powershell
 cd client; npx ng build
@@ -4863,17 +4916,11 @@ Then:
    fake.play(e);` then Play. The live dots light as bars are played; each verdict replaces them: one **wrong**, one
    **missed**, one **late** (about +300 ms), the rest **right**; the circles grade; the verdict line counts them.
 4. "Last verdict took N ms (webgl)" - N well under 2,400.
-5. Stop part way through a response: that bar's verdict is `unavailable`, "Stopped before the bar ended." - never
-   missed (`page.listen.verdicts`). The stage itself goes back to READY on a stop, so the line is not on screen: see
-   **Open question** below.
+5. When the run ends, the stage holds its last bar - YOUR TURN, attempt 3 - with that bar's dots, circles and line.
+6. Play again and stop part way through a response: the stage holds that bar, its circle stays ungraded, and the line
+   reads "Attempt n: no verdict - Stopped before the bar ended." - never missed. Play goes back to the lead-in.
 
 **Step 4:** if anything differs, stop: it is a bug in this plan's code, not in the check.
-
-**Open question - the user's, not yet asked when this plan was written.** When playback stops, or a run ends, the stage
-returns to its READY lead-in, so the dots, circles and verdict line of what was just played leave the screen; the
-verdicts are kept (`ListenState.verdicts`) but nothing shows them until those bars play again. Found while proving
-Task 15. Whether the stage should stay on the last bar played, or offer a review of the run's bars, is a design choice;
-it is recorded here rather than built. W5's History view would also show a run's marks.
 
 ---
 
