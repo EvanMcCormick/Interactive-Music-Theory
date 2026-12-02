@@ -131,6 +131,10 @@ export class WorkoutService {
     this.update({ metronome });
   }
 
+  setDisplay(display: WorkoutPageState['display']): void {
+    this.update({ display });
+  }
+
   /**
    * The player reached the end of what is on screen. Running all ten, puts the next exercise on screen and answers
    * true - play it; otherwise, and after the tenth, false.

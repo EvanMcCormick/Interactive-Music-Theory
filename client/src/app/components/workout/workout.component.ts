@@ -1,14 +1,42 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  HostListener,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  inject
+} from '@angular/core';
 import { Router } from '@angular/router';
+import { DecimalPipe } from '@angular/common';
 import { Subject, takeUntil } from 'rxjs';
 import { LoopChord, WorkoutInstrument } from '../../models/mode-workout.model';
 import { ComposerService } from '../../services/composer.service';
 import { sameLoopChord } from '../../services/mode-workout.data';
 import { WORKOUT_TEMPO_RANGE, WorkoutPageState } from '../../services/workout-page';
+import { CalibrationPlan, calibrationPlanOf } from '../../services/workout-listen/calibration-view';
+import { listenBarsOf } from '../../services/workout-listen/listen-bars';
+import { ListenState, WorkoutListenerService } from '../../services/workout-listen/workout-listener.service';
+import { Stage, stageOf, stagePositionOf } from '../../services/workout-stage';
+import { WorkoutView } from '../../services/workout-views';
 import { NeckDot, neckDotsOf } from '../../services/workout-views';
 import { WorkoutPage, WorkoutService } from '../../services/workout.service';
 import { WorkoutNeckComponent } from './workout-neck/workout-neck.component';
 import { PlayedBeat, WorkoutScoreComponent } from './workout-score/workout-score.component';
+import { WorkoutStageComponent } from './workout-stage/workout-stage.component';
+
+const LISTENING_ON: readonly ListenState['status'][] = ['starting', 'needsCalibration', 'calibrating', 'listening'];
+
+/** What calibration asks for in each of its bars (`calibration-view.ts`). */
+const CALIBRATION_STEPS: readonly string[] = [
+  'Stay quiet: listening to the room.',
+  'Stay quiet: a chord plays - does the mic hear it?',
+  'Play one note on each click.',
+  'Play one note on each click.',
+  'Done - working it out.'
+];
 
 /** The neck as it is drawn now: its window, the box's dots and the note sounding. */
 interface NeckState {
@@ -31,16 +59,18 @@ interface NeckState {
 @Component({
   selector: 'app-workout',
   standalone: true,
-  imports: [WorkoutScoreComponent, WorkoutNeckComponent],
+  imports: [DecimalPipe, WorkoutScoreComponent, WorkoutNeckComponent, WorkoutStageComponent],
   templateUrl: './workout.component.html',
   styleUrls: ['./workout.component.scss'],
-  changeDetection: ChangeDetectionStrategy.OnPush
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [WorkoutListenerService]
 })
-export class WorkoutComponent implements OnInit, OnDestroy {
+export class WorkoutComponent implements OnInit, AfterViewInit, OnDestroy {
   /** By its template name, so a spec's stand-in score is found as the real one is. */
   @ViewChild('score') private score?: WorkoutScoreComponent;
 
   readonly workout = inject(WorkoutService);
+  readonly listener = inject(WorkoutListenerService);
   private readonly composer = inject(ComposerService);
   private readonly router = inject(Router);
   private readonly changes = inject(ChangeDetectorRef);
@@ -50,6 +80,10 @@ export class WorkoutComponent implements OnInit, OnDestroy {
   readonly instruments: readonly { id: WorkoutInstrument; name: string }[] = [
     { id: 'guitar', name: 'Guitar' },
     { id: 'bass', name: 'Bass' }
+  ];
+  readonly displays: readonly { id: WorkoutPageState['display']; name: string }[] = [
+    { id: 'stage', name: 'Stage' },
+    { id: 'tab', name: 'Tab' }
   ];
   readonly playModes: readonly { id: WorkoutPageState['playMode']; name: string }[] = [
     { id: 'once', name: 'Once' },
@@ -63,20 +97,50 @@ export class WorkoutComponent implements OnInit, OnDestroy {
 
   page: WorkoutPage = this.workout.getPage();
   chordNames: string[] = [];
+  /** The view as the stage draws it; rebuilt when the view or the loop's names change. */
+  stage: Stage | null = null;
   /** The loop chip whose picker is open. */
   editing: number | null = null;
   playing = false;
   neck: NeckState = { key: '', window: null, dots: [], lit: null };
+  listen: ListenState = this.listener.snapshot;
+  /** While calibrating: what plays instead of the exercise, and which of its steps is on. */
+  calibration: CalibrationPlan | null = null;
+  calibrationStep = 0;
+  /** Listening was asked for and the headphones notice has not been answered. */
+  askingHeadphones = false;
 
   ngOnInit(): void {
     this.workout.page$.pipe(takeUntil(this.destroy$)).subscribe(page => {
       const viewChanged = page.view !== this.page.view;
+      const chordNames = page.loop.map(chip => chip.name);
+      if (viewChanged || !this.stage || chordNames.join('|') !== this.chordNames.join('|') || page.state.tempo !== this.page.state.tempo) {
+        this.stage = page.view ? stageOf(page.view, chordNames) : null;
+        this.listener.listenTo(this.stage ? listenBarsOf(this.stage, page.state.tempo) : []);
+      }
       this.page = page;
-      this.chordNames = page.loop.map(chip => chip.name);
+      this.chordNames = chordNames;
       if (viewChanged) this.showNeckAt(null);
       this.changes.markForCheck();
     });
+    this.listener.state$.pipe(takeUntil(this.destroy$)).subscribe(listen => {
+      this.listen = listen;
+      this.changes.markForCheck();
+    });
     this.showNeckAt(null);
+  }
+
+  ngAfterViewInit(): void {
+    const clock$ = this.score?.clock$;
+    if (!clock$) return;
+    this.listener.follow(clock$);
+    clock$.pipe(takeUntil(this.destroy$)).subscribe(clock => {
+      if (!this.calibration) return;
+      const step = stagePositionOf(clock.timeMs, this.calibration.tempo, CALIBRATION_STEPS.length)?.bar ?? 0;
+      if (step === this.calibrationStep) return;
+      this.calibrationStep = step;
+      this.changes.markForCheck();
+    });
   }
 
   ngOnDestroy(): void {
@@ -139,8 +203,69 @@ export class WorkoutComponent implements OnInit, OnDestroy {
     this.showNeckAt(played);
   }
 
+  /** What the score plays: the calibration while it runs, else the exercise on screen. */
+  get scoreView(): WorkoutView | null {
+    return this.calibration?.view ?? this.page.view;
+  }
+
+  readonly calibrationSteps = CALIBRATION_STEPS;
+
+  /** Listen asks about headphones first: the chord track plays through YOUR TURN. */
+  toggleListening(): void {
+    if (this.listen.status === 'off' || this.listen.status === 'denied' || this.listen.status === 'failed') {
+      this.askingHeadphones = true;
+    } else {
+      this.cancelCalibration();
+      this.listener.stop();
+    }
+  }
+
+  /** True from asking for the mic until listening is turned off - including while it waits for calibration. */
+  get listeningOn(): boolean {
+    return LISTENING_ON.includes(this.listen.status);
+  }
+
+  dismissHeadphones(): void {
+    this.askingHeadphones = false;
+  }
+
+  startListening(): void {
+    this.askingHeadphones = false;
+    void this.listener.start(this.listen.deviceId);
+  }
+
+  pickDevice(event: Event): void {
+    void this.listener.start(this.valueOf(event));
+  }
+
+  /** Plays the calibration through the workout's own player, as soon as it is drawn. */
+  calibrate(): void {
+    const view = this.page.view;
+    if (!view || this.calibration) return;
+    this.score?.stop();
+    this.calibration = calibrationPlanOf(view);
+    this.calibrationStep = 0;
+    this.listener.beginCalibration(this.calibration);
+    this.score?.playOnNextLoad();
+    this.changes.markForCheck();
+  }
+
+  cancelCalibration(): void {
+    if (!this.calibration) return;
+    this.score?.stop();
+    this.calibration = null;
+    this.listener.cancelCalibration();
+    this.changes.markForCheck();
+  }
+
   /** Running all ten, the next exercise goes on screen and plays as soon as it is drawn. */
   onFinished(): void {
+    if (this.calibration) {
+      this.calibration = null;
+      void this.listener.finishCalibration();
+      this.changes.markForCheck();
+      return;
+    }
     if (this.workout.advanceAfterFinish()) this.score?.playOnNextLoad();
   }
 

@@ -29,6 +29,8 @@ export interface WorkoutPageState {
   /** Play the exercise once, loop it, or run on through all ten. */
   playMode: 'once' | 'loop' | 'all';
   metronome: boolean;
+  /** The stage - one big bar at a time, as the video draws it - or the whole exercise as scrolling tab. */
+  display: 'stage' | 'tab';
 }
 
 /** A Lydian in A on standard guitar, the workout the page was designed around, at the tempo ladder's first step. */
@@ -41,7 +43,8 @@ export const DEFAULT_WORKOUT_STATE: WorkoutPageState = {
   loop: null,
   selection: 1,
   playMode: 'once',
-  metronome: false
+  metronome: false,
+  display: 'stage'
 };
 
 /** The tempos the page accepts, in BPM: the composer's own range (`MIN_TEMPO_BPM`, `MAX_TEMPO_BPM`). */

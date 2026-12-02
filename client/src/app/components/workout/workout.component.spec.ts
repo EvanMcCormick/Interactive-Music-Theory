@@ -1,7 +1,10 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { BehaviorSubject } from 'rxjs';
 import { Router, provideRouter } from '@angular/router';
 import { ComposerService } from '../../services/composer.service';
+import { WorkoutListenerService } from '../../services/workout-listen/workout-listener.service';
+import { PlaybackClock } from '../../services/workout-stage';
 import { WorkoutView } from '../../services/workout-views';
 import { WorkoutService } from '../../services/workout.service';
 import { WorkoutComponent } from './workout.component';
@@ -14,9 +17,11 @@ class StubScoreComponent {
   @Input() chordNames: readonly string[] = [];
   @Input() looping = false;
   @Input() metronome = false;
+  @Input() offstage = false;
   @Output() readonly beatPlayed = new EventEmitter<PlayedBeat | null>();
   @Output() readonly finished = new EventEmitter<void>();
   @Output() readonly playingChange = new EventEmitter<boolean>();
+  readonly clock$ = new BehaviorSubject<PlaybackClock>({ timeMs: 0, playing: false, stampMs: 0 });
   playPauses = 0;
   playOnLoads = 0;
 
@@ -110,5 +115,64 @@ describe('WorkoutComponent', () => {
     expect(replace).toHaveBeenCalledWith(workout.getPage().view?.score ?? jasmine.anything(), { newComposition: true });
     expect(replace.calls.mostRecent().args[0].masterBars.length).toBe(17);
     expect(navigate).toHaveBeenCalledWith(['/composer']);
+  });
+
+  describe('the stage and listening', () => {
+    let listener: WorkoutListenerService;
+
+    beforeEach(() => {
+      listener = fixture.debugElement.injector.get(WorkoutListenerService);
+    });
+
+    it('draws the stage, with the score playing offstage, and the tab on asking', () => {
+      expect(fixture.nativeElement.querySelector('app-workout-stage')).not.toBeNull();
+      expect(score.offstage).toBeTrue();
+      workout.setDisplay('tab');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-workout-stage')).toBeNull();
+      expect(score.offstage).toBeFalse();
+    });
+
+    it('asks about headphones before it asks for the mic, and Not now leaves it off', () => {
+      const start = spyOn(listener, 'start').and.resolveTo();
+      fixture.componentInstance.toggleListening();
+      expect(fixture.componentInstance.askingHeadphones).toBeTrue();
+      expect(start).not.toHaveBeenCalled();
+      fixture.componentInstance.dismissHeadphones();
+      expect(start).not.toHaveBeenCalled();
+
+      fixture.componentInstance.toggleListening();
+      fixture.componentInstance.startListening();
+      expect(start).toHaveBeenCalledTimes(1);
+      expect(fixture.componentInstance.askingHeadphones).toBeFalse();
+    });
+
+    it('listens for the responses of the exercise on screen', () => {
+      const listenTo = spyOn(listener, 'listenTo');
+      workout.select(2);
+      expect(listenTo).toHaveBeenCalledTimes(1);
+      expect(listenTo.calls.mostRecent().args[0].length).toBe(12);
+      workout.select('hearIt');
+      expect(listenTo.calls.mostRecent().args[0]).toEqual([]);
+    });
+
+    it('plays the calibration through the score in place of the exercise, and hands back when it ends', () => {
+      const begin = spyOn(listener, 'beginCalibration');
+      const finish = spyOn(listener, 'finishCalibration').and.resolveTo();
+      fixture.componentInstance.calibrate();
+      fixture.detectChanges();
+      expect(begin).toHaveBeenCalledTimes(1);
+      expect(score.view).toBe(fixture.componentInstance.calibration?.view ?? null);
+      expect(score.view?.score.masterBars.length).toBe(5);
+      expect(score.offstage).toBeTrue();
+      expect(score.playOnLoads).toBe(1);
+
+      score.finished.emit();
+      fixture.detectChanges();
+      expect(finish).toHaveBeenCalledTimes(1);
+      expect(score.view).toBe(workout.getPage().view);
+      // The calibration's end is not the exercise's: running all ten does not move on.
+      expect(workout.getPage().state.selection).toBe(1);
+    });
   });
 });

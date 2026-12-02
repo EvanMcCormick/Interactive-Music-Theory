@@ -240,3 +240,41 @@ input[type='number'] {
     }
   }
 }
+
+// Listening: off until asked, its notices plain text beside the controls.
+.listen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  margin: 0.5rem 0;
+
+  .ask,
+  .message,
+  .speed {
+    color: var(--workout-muted);
+    font-size: 0.9rem;
+  }
+
+  .ask {
+    color: var(--workout-amber);
+  }
+}
+
+.calibrating {
+  display: grid;
+  place-items: center;
+  gap: 0.6rem;
+  min-height: 14rem;
+  border: 3px solid var(--workout-amber);
+  border-radius: 8px;
+  margin-bottom: 0.6rem;
+
+  .caption {
+    color: var(--workout-muted);
+  }
+
+  strong {
+    font-size: 1.6rem;
+  }
+}

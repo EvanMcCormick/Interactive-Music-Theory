@@ -14,10 +14,11 @@ import {
   inject
 } from '@angular/core';
 import * as alphaTab from '@coderline/alphatab';
-import { Subject, takeUntil } from 'rxjs';
+import { BehaviorSubject, Subject, distinctUntilChanged, map, takeUntil } from 'rxjs';
 import { AlphaTabService } from '../../../services/alpha-tab.service';
 import { ScoreDocMapperService } from '../../../services/score-doc-mapper.service';
 import { StaffHitTestService } from '../../../services/staff-hit-test.service';
+import { PlaybackClock } from '../../../services/workout-stage';
 import { WorkoutView, noteColourOf } from '../../../services/workout-views';
 
 /** Where the player is: a bar of the view, and a beat of the exercise track's voice in it. */
@@ -54,7 +55,7 @@ const SCROLL_HEADROOM = 24;
   selector: 'app-workout-score',
   standalone: true,
   template: `
-    <div class="score" #wrapper>
+    <div class="score" [class.offstage]="offstage" #wrapper>
       <div class="host" #host></div>
       @if (frame) {
         <div
@@ -81,6 +82,17 @@ const SCROLL_HEADROOM = 24;
         min-height: 200px;
         max-height: 60vh;
         overflow-y: auto;
+      }
+      /*
+       * Hidden behind the stage, still laid out: alphaTab renders and plays only what has a width. Off the page and
+       * invisible, not display: none.
+       */
+      .score.offstage {
+        position: fixed;
+        left: -10000px;
+        top: 0;
+        width: 960px;
+        visibility: hidden;
       }
       .turn {
         position: absolute;
@@ -125,6 +137,8 @@ export class WorkoutScoreComponent implements AfterViewInit, OnChanges, OnDestro
   @Input() chordNames: readonly string[] = [];
   @Input() looping = false;
   @Input() metronome = false;
+  /** Plays without being seen: the stage draws the exercise instead. */
+  @Input() offstage = false;
 
   /** The beat being played, and null once playback stops or finishes. */
   @Output() readonly beatPlayed = new EventEmitter<PlayedBeat | null>();
@@ -136,6 +150,9 @@ export class WorkoutScoreComponent implements AfterViewInit, OnChanges, OnDestro
   @ViewChild('host') private host?: ElementRef<HTMLDivElement>;
 
   frame: PlacedFrame | null = null;
+
+  /** The player's position as alphaTab reports it, for the stage to follow and the listener to line the mic up with. */
+  readonly clock$ = new BehaviorSubject<PlaybackClock>({ timeMs: 0, playing: false, stampMs: 0 });
 
   private readonly alphaTab = inject(AlphaTabService);
   private readonly mapper = inject(ScoreDocMapperService);
@@ -183,10 +200,16 @@ export class WorkoutScoreComponent implements AfterViewInit, OnChanges, OnDestro
       this.showBar(null);
       this.finished.emit();
     });
-    this.alphaTab
-      .getState()
-      .pipe(takeUntil(this.destroy$))
-      .subscribe(state => this.playingChange.emit(state.isPlaying));
+    const state$ = this.alphaTab.getState().pipe(takeUntil(this.destroy$));
+    state$
+      .pipe(
+        map(state => state.isPlaying),
+        distinctUntilChanged()
+      )
+      .subscribe(playing => this.playingChange.emit(playing));
+    state$
+      .pipe(distinctUntilChanged((a, b) => a.timePosition === b.timePosition && a.isPlaying === b.isPlaying))
+      .subscribe(state => this.clock$.next({ timeMs: state.timePosition, playing: state.isPlaying, stampMs: performance.now() }));
     this.ready = true;
     this.applyPlayback();
     this.render();
@@ -202,6 +225,7 @@ export class WorkoutScoreComponent implements AfterViewInit, OnChanges, OnDestro
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+    this.clock$.complete();
     this.alphaTab.dispose();
   }
 

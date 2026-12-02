@@ -129,11 +129,56 @@
             </button>
           }
         </span>
+        <span class="modes" role="radiogroup" aria-label="Show">
+          @for (display of displays; track display.id) {
+            <button
+              type="button"
+              role="radio"
+              [attr.aria-checked]="page.state.display === display.id"
+              [class.current]="page.state.display === display.id"
+              (click)="workout.setDisplay(display.id)"
+            >
+              {{ display.name }}
+            </button>
+          }
+        </span>
         <label class="metronome">
           <input type="checkbox" [checked]="page.state.metronome" (change)="workout.setMetronome($any($event.target).checked)" />
           Metronome
         </label>
         <span class="hint">Space plays and pauses</span>
+      </div>
+
+      <div class="listen">
+        <button type="button" [class.current]="listeningOn" (click)="toggleListening()">{{ listeningOn ? 'Stop listening' : 'Listen' }}</button>
+        @if (askingHeadphones) {
+          <span class="ask">
+            Headphones on? The chords play while you answer, and through speakers the mic hears them as your playing.
+            <button type="button" class="current" (click)="startListening()">Headphones on - listen</button>
+            <button type="button" (click)="dismissHeadphones()">Not now</button>
+          </span>
+        }
+        @if (listeningOn && listen.devices.length > 1) {
+          <select aria-label="Microphone" (change)="pickDevice($event)">
+            @for (device of listen.devices; track device.id) {
+              <option [value]="device.id" [selected]="device.id === listen.deviceId">{{ device.label }}</option>
+            }
+          </select>
+        }
+        @if (listeningOn && !calibration) {
+          <button type="button" [disabled]="!page.view || listen.status === 'starting'" (click)="calibrate()">
+            {{ listen.calibration ? 'Calibrate again' : 'Calibrate' }}
+          </button>
+        }
+        @if (calibration) {
+          <button type="button" (click)="cancelCalibration()">Stop calibrating</button>
+        }
+        @if (listen.message) {
+          <span class="message" role="status">{{ listen.message }}</span>
+        }
+        @if (listen.detectMs !== null) {
+          <span class="speed">Last verdict took {{ listen.detectMs | number: '1.0-0' }} ms ({{ listen.backend ?? '?' }})</span>
+        }
       </div>
 
       @if (page.error) {
@@ -152,6 +197,26 @@
         </p>
       }
 
+      @if (calibration) {
+        <section class="calibrating" aria-live="polite">
+          <span class="caption">Calibrating · step {{ calibrationStep + 1 }} of {{ calibrationSteps.length }}</span>
+          <strong>{{ calibrationSteps[calibrationStep] }}</strong>
+        </section>
+      } @else if (page.state.display === 'stage') {
+        <app-workout-stage
+          [stage]="stage"
+          [exercises]="page.exercises"
+          [selection]="page.state.selection"
+          [tempo]="page.state.tempo"
+          [stringCount]="page.tuning.tuning.length"
+          [clock]="score.clock$"
+          [listening]="listen.status === 'listening'"
+          [live]="listen.live"
+          [verdicts]="listen.verdicts"
+          (selected)="workout.select($event)"
+        />
+      }
+
       <!-- Above the score, which runs to four systems: the neck stays in sight while it plays. -->
       <app-workout-neck
         [tuning]="page.tuning.tuning"
@@ -163,10 +228,11 @@
 
       <app-workout-score
         #score
-        [view]="page.view"
+        [view]="scoreView"
         [chordNames]="chordNames"
         [looping]="page.state.playMode === 'loop'"
         [metronome]="page.state.metronome"
+        [offstage]="page.state.display === 'stage' || !!calibration"
         (beatPlayed)="onBeatPlayed($event)"
         (finished)="onFinished()"
         (playingChange)="onPlayingChange($event)"

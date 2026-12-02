@@ -34,6 +34,12 @@ describe('WorkoutService', () => {
     expect(service.getPage().view?.score.tempo).toBe(80);
   });
 
+  it('opens on the stage, and shows the tab on asking', () => {
+    expect(service.getPage().state.display).toBe('stage');
+    service.setDisplay('tab');
+    expect(service.getPage().state.display).toBe('tab');
+  });
+
   it('puts Hear it on screen', () => {
     service.select('hearIt');
     expect(service.getPage().view?.frames[1]?.label).toBe('Ionian (Major), up');
