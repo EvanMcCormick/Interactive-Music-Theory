@@ -4,9 +4,10 @@
 [2026-12-01-mode-workout-w2.md](2026-12-01-mode-workout-w2.md) and
 [2026-12-01-mode-workout-w3.md](2026-12-01-mode-workout-w3.md), and on `main` since 2026-12-01. W4 - the video's
 stage and listening - implemented to [2026-12-01-mode-workout-w4.md](2026-12-01-mode-workout-w4.md) and on `main` since
-2026-12-01, with its real-take fixtures and real-microphone checks still owed by hand. W5 designed, not planned. Agreed
-with the user on 2026-12-01 in a brainstorming session, section by section. What building W1-W4 corrected and what
-planning W4 changed are at the end of this document.
+2026-12-01, with its real-take fixtures and real-microphone checks still owed by hand. W5 - history and the tempo
+ladder - planned to [2026-12-02-mode-workout-w5.md](2026-12-02-mode-workout-w5.md) on 2026-12-02, its code run first;
+not yet built. Agreed with the user on 2026-12-01 in a brainstorming session, section by section. What building W1-W4
+corrected and what planning W4 and W5 changed are at the end of this document.
 
 A practice page that teaches a mode by playing it with you. It is a call-and-response drill over a chord loop: the app
 plays one bar (MY TURN), you play it back three times over the same chord (YOUR TURN). There are ten exercises, each
@@ -419,3 +420,38 @@ verdict - Stopped before the bar ended." (after the fix above), and Play went ba
 - **Plan Task 17, the hand checks:** a real guitar on headphones, a real bass, bleed on speakers, two devices, the mic
   refused, the speed on the user's machine, and the stage read at playing distance. No real microphone has been used.
 - From W1-W2, still: the 21 loops' ear check and the page listen-through.
+
+## What planning W5 changed
+
+W5 was planned on 2026-12-02 with its code run first: nine tasks, test first, each committed in a worktree, then the
+page driven in the browser with W4's synthesized stand-in mic. No real playing has been scored yet.
+
+**Three decisions were the user's (2026-12-02):**
+1. **The ladder offers its step; it never sets the tempo.** Part 4 said a passed step "becomes that exercise's default
+   tempo", but the page has one tempo for all ten exercises. A **Ladder ♩ 80** button beside the tempo box sets the
+   exercise's next step in one click; nothing moves the tempo unasked, and All ten keeps one tempo.
+2. **Any step counts.** A pass at 90 with nothing passed before is a pass at 90, and 100 opens; only a tempo between
+   steps, such as 95, is off the ladder. Climbing from 60 one step at a time would be 21 modes x 10 exercises x 2
+   instruments of it.
+3. **A run stopped part way is kept, marked stopped,** with the responses that were judged - never scored as a whole,
+   never moving the ladder.
+
+**Corrections to Part 4:**
+1. **A run is one pass of one exercise,** counted as the listener counts passes: until the loop comes round, Stop, the
+   end, another exercise or tempo, or the page is left. The listener reports each once every verdict of it has landed;
+   one that never reached its first response is not a run.
+2. **The ladder is derived from the runs, never stored.** Generator changes carry every step over, as Part 4 says, and
+   clearing an exercise's history clears its ladder; the confirmation says so.
+3. **"Clear all" is all ten exercises of the mode and instrument on screen,** not every mode's history.
+4. **The finale's stand-in moves no ladder:** over an edited loop, exercise 10 is not the finale.
+5. **A run's inputs also carry its tuning's id and whether the loop was edited,** so opening it puts the page back
+   exactly.
+6. **History is a third display beside Stage and Tab,** for the exercise on screen. Opening a run puts its workout back
+   on the page and its verdicts on the stage, with each response as a graded cell under its chord to step through.
+
+**Measured while proving (the stand-in mic):** a run played as written at 100 BPM scored 100% and passed; one at 110
+with a response at 50% scored 96% and did not pass, the floor holding; runs came back after a reload; All ten and Loop
+kept one run per exercise and per pass. The `/workout` chunk grows to about 118 kB; the first bundle is unchanged, once
+the dates were formatted with `Intl` rather than Angular's `DatePipe`, which had put 9 kB into it. The ladder's lines
+are only as good as the verdicts under them, which wait on W4's real takes (W4 plan Task 16); W5's own hand checks are
+its plan's Task 11.
