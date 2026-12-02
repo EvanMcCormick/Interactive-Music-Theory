@@ -1,6 +1,8 @@
 # Mode Workout: design
 
-**Status:** designed, not planned. Agreed with the user on 2026-12-01 in a brainstorming session, section by section.
+**Status:** W1 implemented, to [2026-12-01-mode-workout-w1.md](2026-12-01-mode-workout-w1.md), and on `main` since
+2026-12-01; W2-W5 designed, not planned. Agreed with the user on 2026-12-01 in a brainstorming session, section by
+section. What building W1 corrected is at the end of this document.
 
 A practice page that teaches a mode by playing it with you. It is a call-and-response drill over a chord loop: the app
 plays one bar (MY TURN), you play it back three times over the same chord (YOUR TURN). There are ten exercises, each
@@ -105,12 +107,16 @@ exercises (quarters, eighths, triplets, sixteenths, sextuplets in the finale) wh
 9. An enclosure around it.
 10. The finale (hand-written).
 
-**A family that cannot be built in a mode is replaced, never forced.** The altered scale may have no pentatonic that
-holds its characteristic note. When that happens the next family takes the slot, and the list says why.
+**A family that cannot be built in a mode is replaced, never forced.** The harmonic minor modes hold no pentatonic
+that contains their characteristic note. When a family has no form, or cannot be fingered on the tuning, the nearest
+earlier family whose own exercise is at a different rhythm, and which has not already stood in, takes the slot, and the
+list says why. (Corrected by W1: the next family would repeat one exercise at one rhythm.)
 
-**Fingering:** `pitch-on-strings` lists every string and fret for each pitch. A small dynamic-programming pass picks one
-position window per exercise (decision 6) that keeps stretch and shifts to a minimum. A sweep is held to one note per
-string. Bass has its own range and skips dense voicings.
+**Fingering:** the notes are placed by string and fret in five-fret position windows (decision 6). Each call bar gets
+the cheapest window by a dynamic-programming pass that keeps string crossings and fret moves to a minimum. A second pass
+charges for every fret the hand shifts between bars, so an exercise stays in one position when it can. (Corrected by
+W1: one window per exercise could not hold four chords' sweeps.) A sweep is held to one note per string within a bar.
+Bass has its own range.
 
 **The output is a `ScoreDoc` with two tracks:** the exercise, with its tuning so it engraves as tab, and the chords,
 through `progressionToScore`. The composer's player and Open in Composer take it with nothing extra.
@@ -248,3 +254,39 @@ History and the ladder need scores, and scores come from listening, so listening
 - **Hand checks:** an ear check of every loop and finale; listening with a real guitar and bass on headphones;
   calibration on two devices; the Basic Pitch speed check from Part 3. A check that cannot be performed (the built-in
   browser pane may have no microphone) is recorded as not performed, never as passed.
+
+## What building W1 corrected
+
+W1 landed on 2026-12-01 as six code commits, test first, to the plan, and this record. The plan's code had been run before the plan was
+written. Suite: **4,645 specs, 0 failures**, against a baseline of 4,484.
+
+1. **Fingering is per call bar, with a shift penalty**, not one window per exercise (Part 1, corrected above). In A
+   Lydian on guitar every exercise still keeps one window.
+2. **The arpeggio keeps a third between its top chord tone and the characteristic note.** With only a step there, a
+   sweep needs a six-fret reach. Every mode now sweeps in one position except Ultra Locrian, whose tonic sweep is a
+   diminished seventh.
+3. **The substitute pentatonic tries major, minor, minor 6 and dominant.** With major and minor alone every melodic
+   minor mode lost it; now only the harmonic minor modes do.
+4. **A stand-in is the nearest earlier family at a different rhythm that has not already stood in** (Part 1, corrected
+   above). A family that cannot be fingered counts as having no form.
+5. **The diatonic loops are written for how each mode is usually heard**, such as Mixolydian I - ♭VII - I - v and
+   Phrygian i - ♭II - i - ♭vii. The minor-family loops follow the rule in `mode-workout.data.ts`.
+6. **A workout is 170 bars:** each of the ten exercises is a lead-in rest bar carrying its section marker, then 16 bars.
+
+`ModeWorkoutData` has no `finale` field yet; W3 adds it with the finales.
+
+**Stand-ins, as built** (the same in all 12 keys; the other 14 modes need none):
+
+| Mode | Instrument | Exercise | Replaced by |
+|---|---|---|---|
+| Harmonic Minor, Locrian ♮6, Ionian Augmented, Dorian ♯4, Lydian ♯2 | both | 8, substitute pentatonic | seventh arpeggios |
+| Phrygian Dominant | both | 7, pentatonic plus | seventh arpeggios |
+| | both | 8, substitute pentatonic | arpeggio on top |
+| Ultra Locrian | guitar | 5, sweep | triad pairs |
+| | both | 7, pentatonic plus | seventh arpeggios |
+| | guitar | 8, substitute pentatonic | the triad that holds it |
+| | bass | 8, substitute pentatonic | arpeggio on top |
+
+**Hand check (plan Task 8): not performed.** The ear check of the 21 loops needs a listener; it is owed. Play each
+loop in A on the Progression page from `mode-workout.data.ts`. A loop that changes after W1 is on `main` bumps
+`MODE_WORKOUT_GENERATOR_VERSION`.
