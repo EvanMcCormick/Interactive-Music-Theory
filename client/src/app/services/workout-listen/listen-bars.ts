@@ -34,6 +34,14 @@ export interface ListenBar {
 /** The share of the gap to the next note a played note may be off and still be right. */
 export const ON_TIME_SHARE = 0.35;
 
+/**
+ * How far either side of its onset a note is on time: `ON_TIME_SHARE` of the gap to the next note's, or to the bar's
+ * end. The page's bars and the real-take specs (W6) both take it from here, so tuning it moves both.
+ */
+export function onTimeWindowSecOf(onsetSec: number, nextOnsetSec: number): number {
+  return ON_TIME_SHARE * (nextOnsetSec - onsetSec);
+}
+
 const BEATS_PER_BAR = 4;
 const SECONDS_PER_MINUTE = 60;
 
@@ -50,7 +58,7 @@ export function listenBarsOf(stage: Stage, tempo: number): ListenBar[] {
       attempt: turn.attempt,
       expected: notes.map((note, index) => {
         const nextAt = notes[index + 1]?.at ?? 1;
-        return { midi: note.midi, onsetSec: note.at * barSec, windowSec: ON_TIME_SHARE * (nextAt - note.at) * barSec };
+        return { midi: note.midi, onsetSec: note.at * barSec, windowSec: onTimeWindowSecOf(note.at * barSec, nextAt * barSec) };
       })
     });
   });
