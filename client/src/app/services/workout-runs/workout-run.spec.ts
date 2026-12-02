@@ -14,6 +14,7 @@ describe('workoutRunOf', () => {
     reachedSec: 40.8,
     listened: true,
     verdicts: every(() => ({ state: 'done', verdict: verdictWith(4) })),
+    heard: {},
     ...partial
   });
 

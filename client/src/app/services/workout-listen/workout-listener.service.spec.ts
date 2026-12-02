@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { Subject } from 'rxjs';
+import { Subject, firstValueFrom } from 'rxjs';
+import { DetectedNote } from '../../models/transcription.model';
 import { PlaybackClock } from '../workout-stage';
 import { Calibration } from './calibration';
 import { ListenBar } from './listen-bars';
@@ -156,6 +157,7 @@ describe('WorkoutListenerService', () => {
         expect(passes[0].reachedSec).toBeCloseTo(5.5, 6);
         expect(passes[0].listened).toBeTrue();
         expect(passes[0].verdicts).toEqual({ 2: { state: 'unavailable', reason: 'Stopped before the bar ended.' } });
+        expect(passes[0].heard).toEqual({});
       });
 
       it('does not report a pass that never reached its first response', () => {
@@ -206,6 +208,44 @@ describe('WorkoutListenerService', () => {
         listener.flushPasses();
         expect(passes.length).toBe(1);
         expect(passes[0].verdicts[2]).toEqual({ state: 'unavailable', reason: 'The page was left before its verdict came back.' });
+      });
+
+      it('keeps what was heard in each bar judged - the audio, what Basic Pitch reported, the lead and the latency (W6)', async () => {
+        const audio = new Float32Array([0.1, -0.2, 0.3]);
+        // Basic Pitch heard the call's four notes, the slice beginning a beat (0.6 s) before the bar.
+        const detected: DetectedNote[] = [63, 61, 63, 64].map((pitch, index) => ({
+          id: `n${index}`,
+          pitch,
+          onsetSec: 0.6 + index * 0.6,
+          offsetSec: 0.9 + index * 0.6,
+          confidence: 0.8,
+          bendCents: []
+        }));
+        const seams = listener as unknown as {
+          sliceOf(): Promise<Float32Array>;
+          detectAudio(given: Float32Array): Promise<DetectedNote[]>;
+        };
+        spyOn(seams, 'sliceOf').and.callFake(() => Promise.resolve(audio.slice()));
+        // As `WorkerDetector` does: the audio is given away to its worker, its buffer transferred and left empty.
+        spyOn(seams, 'detectAudio').and.callFake(given => {
+          structuredClone(given, { transfer: [given.buffer] });
+          return Promise.resolve(detected);
+        });
+        jasmine.clock().install();
+        try {
+          const reported = firstValueFrom(listener.passes$);
+          clock$.next(at(0));
+          clock$.next(at(4600));
+          clock$.next(at(7000));
+          stop();
+          jasmine.clock().tick(2000);
+          const pass = await reported;
+          expect(pass.verdicts[2]).toEqual(jasmine.objectContaining({ state: 'done' }));
+          expect(pass.heard[2]).toEqual({ audio: jasmine.any(Float32Array) as never, detected, leadSec: 0.6, latencySec: 0.1, backend: null });
+          expect(Array.from(pass.heard[2].audio)).toEqual(Array.from(audio));
+        } finally {
+          jasmine.clock().uninstall();
+        }
       });
 
       it('leaves a response being played unavailable when listening is turned off', () => {

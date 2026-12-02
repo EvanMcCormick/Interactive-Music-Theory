@@ -1,3 +1,4 @@
+import { DetectedNote } from '../../models/transcription.model';
 import { ExpectedNote, ListenBar } from './listen-bars';
 
 /**
@@ -39,6 +40,15 @@ export interface BarVerdict {
 export interface PlayedNote {
   midi: number;
   onsetSec: number;
+}
+
+/**
+ * What Basic Pitch reported for a bar's slice, as the notes its verdict lines up: onsets from the bar's start. The slice
+ * begins `leadSec` - a beat - before the bar, and the calibrated latency was taken off as it was cut. The listener and
+ * the real-take specs (W6) both go through here, so a take is judged exactly as it was on the page.
+ */
+export function playedNotesOf(detected: readonly Pick<DetectedNote, 'pitch' | 'onsetSec'>[], leadSec: number): PlayedNote[] {
+  return detected.map(note => ({ midi: note.pitch, onsetSec: note.onsetSec - leadSec }));
 }
 
 const COST = { missed: 1, extra: 0.4, wrongBase: 1.2, wrongTiming: 0.3 } as const;

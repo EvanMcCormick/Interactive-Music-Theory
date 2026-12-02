@@ -12,7 +12,7 @@ import { SongClock } from './listen-clock';
 import { ListenReply, ListenRequest } from './listen-protocol';
 import { LiveMarks, liveMarksAfter, liveMarksOf } from './live-marks';
 import { TrackedHop, TrackedNote } from './pitch-tracker';
-import { BarVerdict, barVerdictOf } from './verdict';
+import { BarVerdict, barVerdictOf, playedNotesOf } from './verdict';
 
 /**
  * The listener (W4, design Part 3): the microphone, the live marks and the per-bar verdicts. Provided by the workout
@@ -30,6 +30,9 @@ import { BarVerdict, barVerdictOf } from './verdict';
  * **Every pass is reported** (W5), listening or not: once a pass is over - the loop coming round, Stop, the end, the
  * exercise changing, the page left - and every verdict of it has landed, `passes$` says how far it played and what was
  * heard. The page keeps it as a run.
+ *
+ * **Every bar judged keeps what was heard** (W6): the audio Basic Pitch was given and what it reported, on the pass, so
+ * a run can be saved as takes to tune the verdicts against.
  */
 
 export type ListenStatus = 'off' | 'starting' | 'needsCalibration' | 'calibrating' | 'listening' | 'denied' | 'failed';
@@ -60,6 +63,20 @@ export interface ListenState {
   backend: string | null;
 }
 
+/** What listening heard in a response (W6): the audio Basic Pitch was given, and what it reported. */
+export interface HeardBar {
+  /** The bar's stretch of the mic, a beat either side, mono at `DETECTION_SAMPLE_RATE`. */
+  audio: Float32Array;
+  /** What Basic Pitch reported, onsets from the audio's start. */
+  detected: DetectedNote[];
+  /** How far the audio begins before the bar: a beat. */
+  leadSec: number;
+  /** The calibrated latency taken off as the bar was cut. */
+  latencySec: number;
+  /** Where Basic Pitch ran: `webgl`, `cpu`. */
+  backend: string | null;
+}
+
 /**
  * One pass of the bars listened to, once it is over and its verdicts are in (W5): what a run is made of. A pass is the
  * exercise from its start until the loop comes round, Stop, its end, another exercise or tempo, or the page is left;
@@ -76,6 +93,8 @@ export interface ListenedPass {
   listened: boolean;
   /** By view bar: each response begun while listening, and what was heard. None is pending. */
   verdicts: Record<number, AttemptVerdict>;
+  /** By view bar: each response judged, what Basic Pitch was given and reported (W6). */
+  heard: Record<number, HeardBar>;
 }
 
 /** A pass being played, or over and waiting on its verdicts. */
@@ -86,6 +105,7 @@ interface PassRecord {
   /** Decided as its first response begins: null before. */
   listened: boolean | null;
   verdicts: Record<number, AttemptVerdict>;
+  heard: Record<number, HeardBar>;
 }
 
 const OFF: ListenState = {
@@ -467,16 +487,23 @@ export class WorkoutListenerService implements OnDestroy {
   }
 
   private async judge(bar: ListenBar, pass: number, range: MicRange): Promise<void> {
-    const detected = await this.detectRange(range);
-    if (!detected) {
+    const audio = await this.sliceOf(range);
+    // Basic Pitch is given its audio, not lent it - the buffer goes to its worker - so the take keeps a copy.
+    const kept = audio?.slice() ?? null;
+    const detected = audio && !this.detectorBroken ? await this.detectAudio(audio) : null;
+    if (!kept || !detected) {
       const reason = this.worker ? (this.detectorBroken ?? 'The detector could not run.') : 'Listening was turned off.';
       this.land(bar, pass, { state: 'unavailable', reason });
       return;
     }
     // The slice began a beat before the bar.
-    const beatSec = bar.barSec / 4;
-    const played = detected.map(note => ({ midi: note.pitch, onsetSec: note.onsetSec - beatSec }));
-    this.land(bar, pass, { state: 'done', verdict: barVerdictOf(bar, played) });
+    const leadSec = bar.barSec / 4;
+    const record = pass === this.pass ? this.record : this.closing.get(pass);
+    if (record) {
+      const latencySec = this.state.value.calibration?.latencySec ?? 0;
+      record.heard[bar.bar] = { audio: kept, detected, leadSec, latencySec, backend: this.state.value.backend };
+    }
+    this.land(bar, pass, { state: 'done', verdict: barVerdictOf(bar, playedNotesOf(detected, leadSec)) });
   }
 
   /**
@@ -496,7 +523,11 @@ export class WorkoutListenerService implements OnDestroy {
   /** What Basic Pitch hears in a stretch of the mic, onsets from its start; null when it cannot run. */
   private async detectRange(range: MicRange): Promise<DetectedNote[] | null> {
     const audio = await this.sliceOf(range);
-    if (!audio || this.detectorBroken) return null;
+    return audio && !this.detectorBroken ? this.detectAudio(audio) : null;
+  }
+
+  /** What Basic Pitch hears in a slice of the mic, onsets from its start; null when it cannot run. */
+  private async detectAudio(audio: Float32Array): Promise<DetectedNote[] | null> {
     const run = this.detections.then(async () => {
       const started = performance.now();
       const result = await this.detector.detect(audio, DETECTION_SAMPLE_RATE, () => undefined);
@@ -544,7 +575,8 @@ export class WorkoutListenerService implements OnDestroy {
       startedAt: record.startedAt ?? Date.now(),
       reachedSec: record.reachedSec,
       listened: record.listened ?? false,
-      verdicts: { ...record.verdicts }
+      verdicts: { ...record.verdicts },
+      heard: { ...record.heard }
     });
   }
 
@@ -583,7 +615,7 @@ export class WorkoutListenerService implements OnDestroy {
 }
 
 function passRecordOf(bars: ListenBar[]): PassRecord {
-  return { bars, startedAt: null, reachedSec: 0, listened: null, verdicts: {} };
+  return { bars, startedAt: null, reachedSec: 0, listened: null, verdicts: {}, heard: {} };
 }
 
 function storedCalibrationsOf(): Record<string, Calibration> {

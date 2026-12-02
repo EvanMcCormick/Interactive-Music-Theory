@@ -1,5 +1,19 @@
 import { ExpectedNote } from './listen-bars';
-import { PlayedNote, barVerdictOf } from './verdict';
+import { PlayedNote, barVerdictOf, playedNotesOf } from './verdict';
+
+describe('playedNotesOf', () => {
+  it("turns Basic Pitch's notes into the notes a verdict lines up: onsets from the bar, the slice's lead taken off", () => {
+    const detected = [
+      { pitch: 64, onsetSec: 0.6 },
+      { pitch: 66, onsetSec: 1.25 }
+    ];
+    expect(playedNotesOf(detected, 0.6)).toEqual([
+      { midi: 64, onsetSec: 0 },
+      { midi: 66, onsetSec: jasmine.any(Number) as unknown as number }
+    ]);
+    expect(playedNotesOf(detected, 0.6)[1].onsetSec).toBeCloseTo(0.65, 9);
+  });
+});
 
 describe('barVerdictOf', () => {
   // 60 BPM: a four-second bar of quarter notes, each right within 0.35 s.
