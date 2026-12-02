@@ -13,7 +13,7 @@ import { DurationValue, ScoreDoc, Tuplet } from './composer.model';
  * Bumped whenever a change to the generator would give an existing set of inputs different tab. A stored run whose
  * version differs from this one can no longer have its tab rebuilt exactly (design, Part 4).
  */
-export const MODE_WORKOUT_GENERATOR_VERSION = 1;
+export const MODE_WORKOUT_GENERATOR_VERSION = 2;
 
 /**
  * One chord of a workout's loop, as the progression page stores a chord: a scale degree (0-6), a chromatic shift of
@@ -94,6 +94,9 @@ export type WorkoutFamily =
   | 'substitutePentatonic'
   | 'enclosure';
 
+/** What an exercise is built from: a pattern family, or the mode's written finale. */
+export type ExerciseKind = WorkoutFamily | 'finale';
+
 /** How busy a bar is. The tempo stays put; the rhythm level is what climbs. */
 export type RhythmLevel = 'quarter' | 'eighth' | 'triplet' | 'sixteenth' | 'sextuplet';
 
@@ -138,10 +141,10 @@ export interface WorkoutBar {
 export interface WorkoutExercise {
   /** 1-10. */
   number: number;
-  /** The family this exercise is built from - a stand-in's own, when one stands in. */
-  family: WorkoutFamily;
-  /** The family that belongs in this slot, when another had to stand in; else null. */
-  replaces: WorkoutFamily | null;
+  /** What this exercise is built from - a stand-in's own family, when one stands in. */
+  family: ExerciseKind;
+  /** What belongs in this slot, when a family had to stand in for it; else null. */
+  replaces: ExerciseKind | null;
   title: string;
   rhythm: RhythmLevel;
   /** Why this exercise is not the one its slot names, or null. Shown in the list. */

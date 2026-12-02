@@ -1,9 +1,10 @@
 import { BeatDoc } from '../models/composer.model';
-import { ModeWorkout, WorkoutInstrument } from '../models/mode-workout.model';
+import { LoopChord, ModeWorkout, WorkoutInputs, WorkoutInstrument } from '../models/mode-workout.model';
 import { hearIt, modeWorkout } from './mode-workout';
 import { MODE_WORKOUTS } from './mode-workout.data';
 import { workoutInputsOf, workoutScalesOf } from './mode-workout.spec-helper';
 import { CHARACTERISTIC_FAMILIES } from './workout-families';
+import { finaleBarOf } from './workout-finale';
 import { WINDOW_SPAN } from './workout-fingering';
 import { barRhythmOf } from './workout-rhythm';
 
@@ -72,9 +73,9 @@ describe('modeWorkout', () => {
         'pentatonicPlus',
         'substitutePentatonic',
         'enclosure',
-        'triadPairs'
+        'finale'
       ]);
-      expect(workout.exercises.slice(0, 9).every(exercise => exercise.replaces === null)).toBeTrue();
+      expect(workout.exercises.every(exercise => exercise.replaces === null)).toBeTrue();
     });
 
     it('titles the exercises from the mode\'s own notes', () => {
@@ -83,11 +84,35 @@ describe('modeWorkout', () => {
       expect(workout.exercises[7].title).toBe('B major pentatonic over A');
     });
 
-    it('marks the finale as standing in until it is written', () => {
+    it('ends on the written finale, titled from the data', () => {
       const finale = workout.exercises[9];
-      expect(finale.title).toBe('Finale: triad pairs in sextuplets');
+      expect(finale.title).toBe('Finale: the floating ♯4');
       expect(finale.rhythm).toBe('sextuplet');
-      expect(finale.notice).toContain('still to come');
+      expect(finale.notice).toBeNull();
+    });
+
+    it('plays the finale\'s first bar as written: a run up, an enclosure, and the ♯4 held over A', () => {
+      const call = workout.exercises[9].calls[0];
+      expect(call.map(note => note.midi)).toEqual([57, 59, 61, 64, 63, 61, 64, 66, 68, 69, 68, 66, 64, 61, 63]);
+      expect(call[call.length - 1].name).toBe('D♯');
+      expect(call[call.length - 1].characteristic).toBe('over');
+      expect(call.map(note => note.pick).slice(0, 4)).toEqual(['down', 'up', 'down', 'up']);
+    });
+  });
+
+  describe('the finale over an edited loop', () => {
+    const inputs = workoutInputsOf('lydian', A, 'guitar');
+    const fifth: LoopChord = { degree: 4, alter: 0, quality: null, extent: 3 };
+    const edited: WorkoutInputs = { ...inputs, loop: [inputs.loop[0], fifth, inputs.loop[2], inputs.loop[3]] };
+    const finale = modeWorkout(edited, workoutScalesOf('lydian', A)).exercises[9];
+
+    it('stands triad pairs in, in sextuplets, and says the finale is written for the shipped loop', () => {
+      expect(finale.family).toBe('triadPairs');
+      expect(finale.replaces).toBe('finale');
+      expect(finale.rhythm).toBe('sextuplet');
+      expect(finale.title).toBe('Triad pairs: B and C♯');
+      expect(finale.notice).toBe('The finale has no form here: it is written for the shipped loop. Triad pairs stands in, at this exercise\'s rhythm.');
+      expect(finale.calls.every(call => call.length === 24)).toBeTrue();
     });
   });
 
@@ -135,6 +160,18 @@ describe('modeWorkout', () => {
         exercise.calls[0].map(note => ({ kind: 'fretted', string: note.string, fret: note.fret }))
       );
       expect(beats.map(beat => beat.effects.pickStroke)).toEqual(['down', 'up', 'down', 'up']);
+    });
+
+    it('writes each finale note at its own value: sextuplet runs, eighths, and a quarter to land on', () => {
+      const beats = beatsOf(workout.exercises[9].bars[0].barIndex);
+      expect(beats.length).toBe(15);
+      expect(beats.slice(0, 12).every(beat => beat.duration === 16 && beat.tuplet?.numerator === 6)).toBeTrue();
+      expect(beats.slice(12).map(beat => [beat.duration, beat.tuplet])).toEqual([
+        [8, null],
+        [8, null],
+        [4, null]
+      ]);
+      expect(beats[14].lyrics).toBe('◆ D♯ ♯4');
     });
 
     it('is tab on the tuning it was given', () => {
@@ -196,23 +233,28 @@ describe('modeWorkout', () => {
             const workout = modeWorkout(inputs, scales);
 
             expect(workout.exercises.length).withContext(where).toBe(10);
+            // The written finale, not a stand-in, on the shipped loop in every key and on both instruments.
+            expect(workout.exercises[9].family).withContext(where).toBe('finale');
             for (const exercise of workout.exercises) {
               const context = `${where}, exercise ${exercise.number} (${exercise.family})`;
-              const { notesPerBar } = barRhythmOf(exercise.rhythm);
+              const notesPerBar = (chordIndex: number): number =>
+                exercise.family === 'finale'
+                  ? finaleBarOf(entry.finale.bars[chordIndex]).steps.length
+                  : barRhythmOf(exercise.rhythm).notesPerBar;
               const sweep = exercise.family === 'arpeggioOnTop' && instrument === 'guitar';
               if (exercise.replaces !== null) expect(exercise.notice).withContext(context).not.toBeNull();
               expect(exercise.bars.length).withContext(context).toBe(16);
               expect(exercise.calls.length).withContext(context).toBe(4);
 
               exercise.calls.forEach((call, chordIndex) => {
-                expect(call.length).withContext(context).toBe(notesPerBar);
+                expect(call.length).withContext(context).toBe(notesPerBar(chordIndex));
                 // In the mode.
                 for (const note of call) {
                   expect(scales.mode).withContext(context).toContain((((note.midi - tonic) % 12) + 12) % 12);
                   expect(inputs.tuning[note.string - 1] + note.fret).withContext(context).toBe(note.midi);
                 }
                 // The characteristic note, where the family promises it.
-                if (CHARACTERISTIC_FAMILIES.has(exercise.family)) {
+                if (exercise.family === 'finale' || CHARACTERISTIC_FAMILIES.has(exercise.family)) {
                   expect(call.some(note => note.characteristic !== null)).withContext(context).toBeTrue();
                 }
                 // One position: every fret inside the bar's window.

@@ -13,9 +13,12 @@ import {
   createRestBeat
 } from '../models/composer.model';
 import {
+  ExerciseKind,
   HearIt,
   LoopChord,
   ModeWorkout,
+  ModeWorkoutData,
+  NoteValue,
   RhythmLevel,
   WorkoutBar,
   WorkoutExercise,
@@ -26,6 +29,7 @@ import {
 } from '../models/mode-workout.model';
 import { ChordDegree, ChordSlot, ProgressionDoc, ProgressionKey, createDegreeSlot } from '../models/progression.model';
 import { characteristicIntervalsOf, degreeLabelOf, intervalLabelOf, noteLabelOf } from './mode-characteristic';
+import { modeWorkoutDataOf, sameLoopChord } from './mode-workout.data';
 import { SpelledNote, pitchClassOf } from './note-spelling';
 import { generateSlotNotes } from './progression-generate';
 import { chordPitchClasses } from './progression-harmony';
@@ -39,8 +43,9 @@ import {
   stepIntervalOf,
   substitutePentatonicOf
 } from './workout-families';
+import { finaleBarOf } from './workout-finale';
 import { FingeredBar, exerciseFingeringOf } from './workout-fingering';
-import { EXERCISE_RHYTHMS, barRhythmOf } from './workout-rhythm';
+import { EXERCISE_RHYTHMS, barRhythmOf, barValuesOf } from './workout-rhythm';
 
 /**
  * A Mode Workout, built (design, Part 1): ten exercises of a mode over its loop, as one composer score with an exercise
@@ -62,8 +67,15 @@ import { EXERCISE_RHYTHMS, barRhythmOf } from './workout-rhythm';
  *
  * When a family has no form in the mode, or cannot be fingered on the tuning, the nearest earlier family stands in at
  * this exercise's rhythm - skipping one whose own exercise is already at this rhythm, which would be the same exercise
- * twice, and one that has already stood in. Exercise 10's written finale arrives in W3; until then triad pairs in
- * sextuplets stand in for it.
+ * twice, and one that has already stood in.
+ *
+ * ## The finale
+ *
+ * Exercise 10 is the mode's written finale (`ModeWorkoutData.finale`, W3): runs that land, one bar per loop chord, so
+ * its bars hold as many notes as the writing gives them and each note keeps its own value. It sits in the octave that
+ * puts its average pitch nearest the instrument's centre, then an octave down or up, like a family. It is written
+ * against the shipped loop only: over an edited loop, or where no position takes it, triad pairs in sextuplets stand
+ * in - or, failing those, the nearest earlier family - and the list says why.
  */
 
 /** Where the characteristic note is centred, by instrument: D4 on guitar, A2 on bass. */
@@ -84,8 +96,8 @@ const FOUR_FOUR: TimeSignature = { numerator: 4, denominator: 4, isCommon: false
 /** General MIDI programs, zero-based: steel-string guitar, fingered electric bass. */
 const PROGRAMS = { guitar: 25, bass: 33 } as const;
 
-/** What the list calls a family when it has to explain a stand-in. */
-export const FAMILY_NAMES: Readonly<Record<WorkoutFamily, string>> = {
+/** What the list calls a family, or the finale, when it has to explain a stand-in. */
+export const FAMILY_NAMES: Readonly<Record<ExerciseKind, string>> = {
   resolve: 'Resolving the characteristic note',
   descend: 'Descending through it',
   holdingTriad: 'The triad that holds it',
@@ -94,10 +106,11 @@ export const FAMILY_NAMES: Readonly<Record<WorkoutFamily, string>> = {
   seventhArpeggios: 'Seventh arpeggios',
   pentatonicPlus: 'The pentatonic plus it',
   substitutePentatonic: 'A substitute pentatonic',
-  enclosure: 'Enclosing it'
+  enclosure: 'Enclosing it',
+  finale: 'The finale'
 };
 
-/** What stands in for exercise 10 until the mode's written finale lands (W3). */
+/** What is tried first when the finale cannot stand: triad pairs, the run the finales lean on most. */
 const FINALE_STAND_IN: WorkoutFamily = 'triadPairs';
 
 /** The chord Hear it plays under: the mode's own tonic triad. */
@@ -122,6 +135,8 @@ interface WorkoutContext {
   /** The characteristic note's step in its home octave. */
   homeStep: number;
   chords: LoopContext[];
+  /** What the mode ships with - its loop and finale - or null for a mode the workout has no entry for. */
+  data: ModeWorkoutData | null;
 }
 
 interface LoopContext {
@@ -138,10 +153,11 @@ interface ScoreSection {
   bars: BarDoc[];
 }
 
-/** An exercise's notes before they are written: MIDI per call bar, and where each is fingered. */
+/** An exercise's notes before they are written: MIDI per call bar, where each is fingered, and each one's value. */
 interface BuiltLines {
   bars: number[][];
   fingering: FingeredBar[];
+  values: NoteValue[][];
 }
 
 /** The workout for a mode, key, loop and instrument. Throws when the mode does not have exactly one characteristic note. */
@@ -153,33 +169,30 @@ export function modeWorkout(inputs: WorkoutInputs, scales: WorkoutScales): ModeW
 
   for (let index = 0; index < EXERCISE_RHYTHMS.length; index++) {
     const rhythm = EXERCISE_RHYTHMS[index];
-    const isFinale = index === WORKOUT_FAMILIES.length;
-    const slotFamily = isFinale ? FINALE_STAND_IN : WORKOUT_FAMILIES[index];
+    const slot: ExerciseKind = index < WORKOUT_FAMILIES.length ? WORKOUT_FAMILIES[index] : 'finale';
 
-    let family = slotFamily;
-    let replaces: WorkoutFamily | null = null;
-    let notice: string | null = isFinale
-      ? `The written finale for ${scales.modeName} is still to come; triad pairs in sextuplets stand in.`
-      : null;
-    let built = linesOf(context, family, rhythm);
+    let kind: ExerciseKind = slot;
+    let replaces: ExerciseKind | null = null;
+    let notice: string | null = null;
+    let built = slot === 'finale' ? finaleLinesOf(context) : linesOf(context, slot, rhythm);
 
     if (typeof built === 'string') {
       const reason = built;
       const standIn = standInFor(context, index, rhythm, standIns);
-      family = standIn.family;
+      kind = standIn.family;
       built = standIn.lines;
-      replaces = slotFamily;
-      standIns.add(family);
-      notice = `${FAMILY_NAMES[slotFamily]} has no form here: ${reason}. ${FAMILY_NAMES[family]} stands in, at this exercise's rhythm.`;
+      replaces = slot;
+      standIns.add(standIn.family);
+      notice = `${FAMILY_NAMES[slot]} has no form here: ${reason}. ${FAMILY_NAMES[standIn.family]} stands in, at this exercise's rhythm.`;
     }
 
     const leadInBar = index * EXERCISE_BARS;
-    const calls = callNotesOf(context, built, family === 'arpeggioOnTop');
+    const calls = callNotesOf(context, built, kind === 'arpeggioOnTop');
     exercises.push({
       number: index + 1,
-      family,
+      family: kind,
       replaces,
-      title: isFinale && replaces === null ? 'Finale: triad pairs in sextuplets' : titleOf(context, family),
+      title: titleOf(context, kind),
       rhythm,
       notice,
       leadInBar,
@@ -187,7 +200,7 @@ export function modeWorkout(inputs: WorkoutInputs, scales: WorkoutScales): ModeW
       calls,
       windows: built.fingering.map(bar => bar.window)
     });
-    exerciseBars.push(exerciseBarsOf(calls, rhythm));
+    exerciseBars.push(exerciseBarsOf(calls, built.values));
   }
 
   const sections = exercises.map((exercise, index) => ({ marker: `${exercise.number}`, title: exercise.title, bars: exerciseBars[index] }));
@@ -226,7 +239,7 @@ export function hearIt(inputs: WorkoutInputs, scales: WorkoutScales): HearIt {
     const section: ScoreSection = {
       marker: 'Hear it',
       title: `${scales.compareWithName}, then ${scales.modeName}`,
-      bars: calls.map(call => callBarOf(call, HEAR_IT_RHYTHM))
+      bars: calls.map(call => callBarOf(call, barValuesOf(HEAR_IT_RHYTHM)))
     };
     return {
       score: scoreOf(context, `Hear it: ${scales.modeName}`, [section]),
@@ -262,7 +275,8 @@ function workoutContextOf(inputs: WorkoutInputs, scales: WorkoutScales): Workout
     characteristic,
     characteristicLabel: degreeLabelOf(scales.mode, characteristic),
     homeStep: homeStepOf(inputs, scales.mode, scales.mode.indexOf(characteristic)),
-    chords
+    chords,
+    data: modeWorkoutDataOf(inputs.modeId)
   };
 }
 
@@ -306,19 +320,65 @@ function linesOf(context: WorkoutContext, family: WorkoutFamily, rhythm: RhythmL
       barStepsOf(cell, notesPerBar).map(step => midiOf(context.inputs.tonic, context.scales.mode, step))
     );
     const fingering = exerciseFingeringOf(context.inputs.tuning, bars, sweep);
-    if (fingering) return { bars, fingering };
+    if (fingering) return { bars, fingering, values: bars.map(() => barValuesOf(rhythm)) };
   }
   return 'it cannot be fingered in one position on this tuning';
 }
 
-/** The nearest earlier family that builds at this rhythm, is not already at this rhythm, and has not stood in. */
+/**
+ * The mode's written finale over the loop, fingered - or why it cannot stand: none is written, the loop has been
+ * edited, or no position takes it.
+ */
+function finaleLinesOf(context: WorkoutContext): BuiltLines | string {
+  const { inputs, scales, data } = context;
+  if (!data) return 'none is written for this mode';
+  const shipped = data.loop;
+  if (inputs.loop.length !== shipped.length || !inputs.loop.every((chord, at) => sameLoopChord(chord, shipped[at]))) {
+    return 'it is written for the shipped loop';
+  }
+
+  const finaleBars = data.finale.bars.map(finaleBarOf);
+  const octave = registerOctaveOf(inputs, scales.mode, finaleBars.flatMap(bar => bar.steps));
+  for (const offset of OCTAVE_OFFSETS) {
+    const shift = STEPS_PER_OCTAVE * (octave + offset);
+    const bars = finaleBars.map(bar => bar.steps.map(step => midiOf(inputs.tonic, scales.mode, step + shift)));
+    const fingering = exerciseFingeringOf(inputs.tuning, bars, false);
+    if (fingering) return { bars, fingering, values: finaleBars.map(bar => bar.values) };
+  }
+  return 'it cannot be fingered in one position on this tuning';
+}
+
+/** The octave that puts a line's average pitch nearest the instrument's centre; the lower one on a tie. */
+function registerOctaveOf(inputs: WorkoutInputs, mode: readonly number[], steps: readonly number[]): number {
+  const centre = REGISTER_CENTRES[inputs.instrument];
+  let best = 0;
+  let bestDistance = Infinity;
+  for (let octave = -2; octave <= 10; octave++) {
+    const total = steps.reduce((sum, step) => sum + midiOf(inputs.tonic, mode, step + STEPS_PER_OCTAVE * octave), 0);
+    const distance = Math.abs(total / steps.length - centre);
+    if (distance < bestDistance) {
+      best = octave;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+/**
+ * The nearest earlier family that builds at this rhythm, is not already at this rhythm, and has not stood in. For the
+ * finale, `FINALE_STAND_IN` is tried first.
+ */
 function standInFor(
   context: WorkoutContext,
   index: number,
   rhythm: RhythmLevel,
   standIns: ReadonlySet<WorkoutFamily>
 ): { family: WorkoutFamily; lines: BuiltLines } {
-  for (let earlier = Math.min(index, WORKOUT_FAMILIES.length) - 1; earlier >= 0; earlier--) {
+  const earliest = Math.min(index, WORKOUT_FAMILIES.length);
+  const nearest = Array.from({ length: earliest }, (_, at) => earliest - 1 - at);
+  const finaleFirst = WORKOUT_FAMILIES.indexOf(FINALE_STAND_IN);
+  const order = index >= WORKOUT_FAMILIES.length ? [finaleFirst, ...nearest.filter(at => at !== finaleFirst)] : nearest;
+  for (const earlier of order) {
     const family = WORKOUT_FAMILIES[earlier];
     if (EXERCISE_RHYTHMS[earlier] === rhythm || standIns.has(family)) continue;
     const lines = linesOf(context, family, rhythm);
@@ -328,7 +388,7 @@ function standInFor(
 }
 
 /** Every call note, labelled, fingered and picked. */
-function callNotesOf(context: WorkoutContext, built: BuiltLines, sweep: boolean): WorkoutNote[][] {
+function callNotesOf(context: WorkoutContext, built: Pick<BuiltLines, 'bars' | 'fingering'>, sweep: boolean): WorkoutNote[][] {
   const { inputs, scales, key, characteristic } = context;
   return built.bars.map((midis, chordIndex) => {
     const chord = context.chords[chordIndex];
@@ -372,7 +432,7 @@ function picksOf(midis: readonly number[], picked: boolean, sweep: boolean): Wor
   return picks;
 }
 
-function titleOf(context: WorkoutContext, family: WorkoutFamily): string {
+function titleOf(context: WorkoutContext, family: ExerciseKind): string {
   const { scales, key, characteristicLabel: label } = context;
   const nameAt = (interval: number): string => noteLabelOf(scaleNoteSpelling(key, scales.mode, reduceTo(key.tonic + interval, 12)));
   const degreeOfCharacteristic = scales.mode.indexOf(context.characteristic);
@@ -398,6 +458,8 @@ function titleOf(context: WorkoutContext, family: WorkoutFamily): string {
     }
     case 'enclosure':
       return `Enclosing ${label}`;
+    case 'finale':
+      return context.data ? `Finale: ${context.data.finale.title}` : 'Finale';
   }
 }
 
@@ -417,23 +479,22 @@ function workoutBarsOf(leadInBar: number): WorkoutBar[] {
 }
 
 /** The exercise track's 16 bars after the lead-in. Clef and key signature are filled in by `scoreOf`. */
-function exerciseBarsOf(calls: readonly WorkoutNote[][], rhythm: RhythmLevel): BarDoc[] {
+function exerciseBarsOf(calls: readonly WorkoutNote[][], values: readonly (readonly NoteValue[])[]): BarDoc[] {
   const bars: BarDoc[] = [];
-  for (const call of calls) {
-    bars.push(callBarOf(call, rhythm));
+  for (const [chordIndex, call] of calls.entries()) {
+    bars.push(callBarOf(call, values[chordIndex]));
     for (let response = 1; response < BARS_PER_CHORD; response++) bars.push(restBarOf());
   }
   return bars;
 }
 
-/** One bar of notes as tab, each with its label under it - `◆ D♯ ♯4` - and its pick stroke. */
-function callBarOf(call: readonly WorkoutNote[], rhythm: RhythmLevel): BarDoc {
-  const { duration, tuplet } = barRhythmOf(rhythm);
+/** One bar of notes as tab, each at its value with its label under it - `◆ D♯ ♯4` - and its pick stroke. */
+function callBarOf(call: readonly WorkoutNote[], values: readonly NoteValue[]): BarDoc {
   return barOf(
-    call.map(note => ({
-      duration,
+    call.map((note, index) => ({
+      duration: values[index].duration,
       dots: 0,
-      tuplet: tuplet ? { ...tuplet } : null,
+      tuplet: values[index].tuplet ? { ...values[index].tuplet } : null,
       isRest: false,
       notes: [
         {
