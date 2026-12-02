@@ -3,8 +3,11 @@ import { BehaviorSubject, Observable } from 'rxjs';
 import { WorkoutInstrument } from '../../models/mode-workout.model';
 import { messageOf } from '../error-message';
 import { committed } from '../indexed-db';
+import { ListenBar } from '../workout-listen/listen-bars';
+import { NoteMark } from '../workout-listen/verdict';
+import { HeardBar } from '../workout-listen/workout-listener.service';
 import { ExerciseLadder, laddersOf } from './workout-ladder';
-import { WorkoutRun, workoutRunRecordOf } from './workout-run';
+import { WorkoutRun, correctedRunOf, workoutRunRecordOf } from './workout-run';
 
 /**
  * The IndexedDB database runs are kept in: `workout-runs`. A token, as `SONG_LIBRARY_DB` is, so each spec opens a
@@ -38,6 +41,18 @@ export interface WorkoutProgress {
   error: string | null;
 }
 
+/** What listening heard in a run (W6): the bars it listened to, and each response judged, by view bar. */
+export interface HeardRun {
+  bars: ListenBar[];
+  heard: Record<number, HeardBar>;
+}
+
+/**
+ * How many runs' audio is held for Save takes: the latest listened. A run's audio is a few megabytes - a bar and two
+ * beats per response, at 22.05 kHz - and is held in memory only, never stored: a take is saved while it is fresh.
+ */
+export const HEARD_RUNS = 5;
+
 const NOTHING: WorkoutProgress = { modeId: null, instrument: null, runs: [], ladders: laddersOf([]), loading: false, error: null };
 
 /**
@@ -49,6 +64,9 @@ const NOTHING: WorkoutProgress = { modeId: null, instrument: null, runs: [], lad
  * fails is left out and logged - a run is a line of history, not work the user would lose.
  *
  * Nothing here throws at the page: a failure is put in `progress$`'s `error`, and the workout plays on.
+ *
+ * **Corrections and takes (W6):** `correct` keeps the player's mark for a note, and the run is scored by it. What
+ * listening heard in the latest `HEARD_RUNS` runs is held in memory, until the app is reloaded, for Save takes.
  */
 @Injectable({ providedIn: 'root' })
 export class WorkoutRunsService {
@@ -58,6 +76,8 @@ export class WorkoutRunsService {
   private readyPromise: Promise<IDBDatabase> | null = null;
   /** The newest read started, so an older one finishing after it cannot replace its result. */
   private reads = 0;
+  /** What listening heard, by run id, oldest first: at most `HEARD_RUNS`. */
+  private readonly heardRuns = new Map<string, HeardRun>();
 
   readonly progress$: Observable<WorkoutProgress> = this.progressSubject.asObservable();
 
@@ -72,8 +92,23 @@ export class WorkoutRunsService {
     await this.read(modeId, instrument);
   }
 
-  /** Keeps `run`, and adds it to the history shown when it is of the same mode and instrument. */
-  async record(run: WorkoutRun): Promise<void> {
+  /** What listening heard in a run, while it is one of the latest `HEARD_RUNS` heard; null after, or if nothing was. */
+  heardOf(runId: string): HeardRun | null {
+    return this.heardRuns.get(runId) ?? null;
+  }
+
+  /**
+   * Keeps `run`, and adds it to the history shown when it is of the same mode and instrument. What listening heard in
+   * it, if anything, is held for Save takes.
+   */
+  async record(run: WorkoutRun, heard: HeardRun | null = null): Promise<void> {
+    if (heard && Object.keys(heard.heard).length > 0) {
+      this.heardRuns.set(run.id, heard);
+      for (const id of this.heardRuns.keys()) {
+        if (this.heardRuns.size <= HEARD_RUNS) break;
+        this.heardRuns.delete(id);
+      }
+    }
     try {
       const transaction = (await this.database()).transaction(STORE_NAME, 'readwrite');
       transaction.objectStore(STORE_NAME).add(run);
@@ -86,6 +121,30 @@ export class WorkoutRunsService {
     if (shown.modeId !== run.inputs.modeId || shown.instrument !== run.inputs.instrument) return;
     const runs = [...shown.runs, run].sort((a, b) => a.startedAt - b.startedAt);
     this.publish({ ...shown, runs, ladders: laddersOf(runs, EXERCISES), error: null });
+  }
+
+  /**
+   * Marks note `note` of the response at view bar `bar` of a run shown `mark` - or puts it back as heard, with null -
+   * and keeps the run scored by it (W6). The ladder follows. Returns the run as it now is; null when it is not shown,
+   * or could not be kept.
+   */
+  async correct(runId: string, bar: number, note: number, mark: NoteMark | null): Promise<WorkoutRun | null> {
+    const shown = this.snapshot;
+    const run = shown.runs.find(each => each.id === runId);
+    if (!run) return null;
+    const corrected = correctedRunOf(run, bar, note, mark);
+    try {
+      const transaction = (await this.database()).transaction(STORE_NAME, 'readwrite');
+      transaction.objectStore(STORE_NAME).put(corrected);
+      await committed(transaction, ABANDONED);
+    } catch (error) {
+      this.publish({ ...this.snapshot, error: `The correction could not be kept: ${messageOf(error)}` });
+      return null;
+    }
+    const now = this.snapshot;
+    const runs = now.runs.map(each => (each.id === runId ? corrected : each));
+    this.publish({ ...now, runs, ladders: laddersOf(runs, EXERCISES), error: null });
+    return corrected;
   }
 
   /**
@@ -114,6 +173,8 @@ export class WorkoutRunsService {
       this.publish({ ...this.snapshot, error: `The history could not be cleared: ${messageOf(error)}` });
       return;
     }
+    const cleared = this.snapshot.runs.filter(run => exercise === null || run.exercise === exercise);
+    cleared.forEach(run => this.heardRuns.delete(run.id));
     await this.read(modeId, instrument);
   }
 

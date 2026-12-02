@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, filter } from 'rxjs';
-import { WORKOUT_RUNS_DB, WorkoutRunsService } from './workout-runs.service';
-import { runInputsOf, scoredRunOf } from './workout-runs.spec-helper';
+import { HEARD_RUNS, HeardRun, WORKOUT_RUNS_DB, WorkoutRunsService } from './workout-runs.service';
+import { exerciseBarsAt, runInputsOf, scoredRunOf } from './workout-runs.spec-helper';
 
 /**
  * Against a real IndexedDB, under a database name of the spec's own (`WORKOUT_RUNS_DB`), deleted after it, so nothing
@@ -80,5 +80,50 @@ describe('WorkoutRunsService', () => {
     await service.show('lydian', 'guitar');
     await service.record(scoredRunOf(4));
     expect((await shown).modeId).toBe('lydian');
+  });
+
+  describe('corrections and takes (W6)', () => {
+    const heardRun = (): HeardRun => ({
+      bars: exerciseBarsAt(100),
+      heard: { 2: { audio: new Float32Array(4), detected: [], leadSec: 0.6, latencySec: 0.1, backend: 'webgl' } }
+    });
+
+    it('keeps a correction, scores the run and the ladder by it, and reads it back', async () => {
+      await service.show('lydian', 'guitar');
+      const run = scoredRunOf(4, { startedAt: 1 });
+      await service.record(run);
+      expect(service.snapshot.ladders[1].passed).toBe(100);
+
+      const corrected = await service.correct(run.id, 2, 0, 'wrong');
+      await service.correct(run.id, 2, 1, 'missed');
+      expect(corrected?.attempts[0].verdict?.notes[0].mark).toBe('wrong');
+      expect(service.snapshot.runs[0].attempts[0].verdict?.accuracy).toBe(0.5);
+      expect(service.snapshot.ladders[1].passed).toBeNull();
+
+      await service.show('lydian', 'bass');
+      await service.show('lydian', 'guitar');
+      expect(service.snapshot.runs[0].attempts[0].heardMarks).toEqual(['right', 'right', 'right', 'right']);
+      expect(service.snapshot.runs[0].accuracy).toBe(46 / 48);
+      expect(await service.correct('no-such-run', 2, 0, 'wrong')).toBeNull();
+    });
+
+    it(`holds what was heard in the latest ${HEARD_RUNS} runs heard, and nothing for a run nothing was heard in`, async () => {
+      await service.show('lydian', 'guitar');
+      const runs = Array.from({ length: HEARD_RUNS + 1 }, (_, index) => scoredRunOf(4, { id: `run-${index}`, startedAt: index }));
+      for (const run of runs) await service.record(run, heardRun());
+      await service.record(scoredRunOf(4, { id: 'unheard' }), { bars: exerciseBarsAt(100), heard: {} });
+      expect(service.heardOf('run-0')).toBeNull();
+      expect(service.heardOf(`run-${HEARD_RUNS}`)?.heard[2].backend).toBe('webgl');
+      expect(service.heardOf('unheard')).toBeNull();
+    });
+
+    it('lets go of what was heard in the runs it clears', async () => {
+      await service.show('lydian', 'guitar');
+      await service.record(scoredRunOf(4, { id: 'one' }), heardRun());
+      await service.record(scoredRunOf(4, { id: 'two', exercise: 2 }), heardRun());
+      await service.clear(1);
+      expect(service.heardOf('one')).toBeNull();
+      expect(service.heardOf('two')).not.toBeNull();
+    });
   });
 });
