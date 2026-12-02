@@ -1,0 +1,230 @@
+import { BeatDoc } from '../models/composer.model';
+import { ModeWorkout, WorkoutInstrument } from '../models/mode-workout.model';
+import { modeWorkout } from './mode-workout';
+import { MODE_WORKOUTS } from './mode-workout.data';
+import { workoutInputsOf, workoutScalesOf } from './mode-workout.spec-helper';
+import { CHARACTERISTIC_FAMILIES } from './workout-families';
+import { WINDOW_SPAN } from './workout-fingering';
+import { barRhythmOf } from './workout-rhythm';
+
+describe('modeWorkout', () => {
+  const A = 9;
+  const build = (modeId: string, tonic: number, instrument: WorkoutInstrument): ModeWorkout =>
+    modeWorkout(workoutInputsOf(modeId, tonic, instrument), workoutScalesOf(modeId, tonic));
+
+  describe('A Lydian on guitar', () => {
+    const workout = build('lydian', A, 'guitar');
+    const first = workout.exercises[0];
+
+    it('names the characteristic note', () => {
+      expect(workout.characteristic).toEqual({ interval: 6, label: '♯4' });
+    });
+
+    it('opens with the ♯4 resolving, in quarter notes', () => {
+      expect(first.family).toBe('resolve');
+      expect(first.title).toBe('♯4 and where it resolves');
+      expect(first.rhythm).toBe('quarter');
+      expect(first.replaces).toBeNull();
+      expect(first.notice).toBeNull();
+    });
+
+    it('plays D♯ over A as a ♯4 that the chord lacks, and resolves it to the fifth', () => {
+      const call = first.calls[0];
+      expect(call.map(note => note.midi)).toEqual([63, 61, 63, 64]);
+      expect(call.map(note => note.name)).toEqual(['D♯', 'C♯', 'D♯', 'E']);
+      expect(call.map(note => note.interval)).toEqual(['♯4', '3', '♯4', '5']);
+      expect(call.map(note => note.role)).toEqual(['modeTone', 'chordTone', 'modeTone', 'chordTone']);
+      expect(call.map(note => note.characteristic)).toEqual(['over', null, 'over', null]);
+    });
+
+    it('hears the same D♯ as the third of B, inside the chord', () => {
+      const call = first.calls[1];
+      expect(call.map(note => note.midi)).toEqual([63, 61, 63, 66]);
+      expect(call.map(note => note.interval)).toEqual(['3', '2', '3', '5']);
+      expect(call[0].characteristic).toBe('inside');
+      expect(call[0].role).toBe('chordTone');
+    });
+
+    it('spells G♯ minor\'s notes from its root', () => {
+      expect(first.calls[3].map(note => note.interval)).toEqual(['5', '4', '5', '♭3']);
+    });
+
+    it('alternates the pick, starting down', () => {
+      expect(first.calls[0].map(note => note.pick)).toEqual(['down', 'up', 'down', 'up']);
+    });
+
+    it('builds every exercise from its own family: Lydian needs no stand-in', () => {
+      expect(workout.exercises.map(exercise => exercise.family)).toEqual([
+        'resolve',
+        'descend',
+        'holdingTriad',
+        'triadPairs',
+        'arpeggioOnTop',
+        'seventhArpeggios',
+        'pentatonicPlus',
+        'substitutePentatonic',
+        'enclosure',
+        'triadPairs'
+      ]);
+      expect(workout.exercises.slice(0, 9).every(exercise => exercise.replaces === null)).toBeTrue();
+    });
+
+    it('titles the exercises from the mode\'s own notes', () => {
+      expect(workout.exercises[2].title).toBe('The B triad over A');
+      expect(workout.exercises[4].title).toBe('Sweep: ♯4 on top');
+      expect(workout.exercises[7].title).toBe('B major pentatonic over A');
+    });
+
+    it('marks the finale as standing in until it is written', () => {
+      const finale = workout.exercises[9];
+      expect(finale.title).toBe('Finale: triad pairs in sextuplets');
+      expect(finale.rhythm).toBe('sextuplet');
+      expect(finale.notice).toContain('still to come');
+    });
+  });
+
+  describe('the score', () => {
+    const workout = build('lydian', A, 'guitar');
+    const [exerciseTrack, chordsTrack] = workout.score.tracks;
+    const exerciseBars = exerciseTrack.staves[0].bars;
+    const beatsOf = (barIndex: number): BeatDoc[] => exerciseBars[barIndex].voices[0].beats;
+
+    it('is 170 bars of 4/4: ten exercises of a lead-in and sixteen', () => {
+      expect(workout.score.masterBars.length).toBe(170);
+      expect(workout.score.masterBars[0].timeSignature).toEqual({ numerator: 4, denominator: 4, isCommon: false });
+      expect(exerciseBars.length).toBe(170);
+      expect(chordsTrack.staves[0].bars.length).toBe(170);
+      expect(workout.score.tempo).toBe(100);
+    });
+
+    it('marks each exercise\'s lead-in with its number and title', () => {
+      workout.exercises.forEach((exercise, index) => {
+        expect(exercise.leadInBar).toBe(index * 17);
+        expect(workout.score.masterBars[exercise.leadInBar].section).toEqual({
+          marker: `${exercise.number}`,
+          text: exercise.title
+        });
+      });
+    });
+
+    it('rests on the lead-in and every response, and plays on every call', () => {
+      for (const exercise of workout.exercises) {
+        expect(beatsOf(exercise.leadInBar).every(beat => beat.isRest)).toBeTrue();
+        expect(chordsTrack.staves[0].bars[exercise.leadInBar].voices[0].beats.every(beat => beat.isRest)).toBeTrue();
+        for (const bar of exercise.bars) {
+          const beats = beatsOf(bar.barIndex);
+          if (bar.turn === 'response') expect(beats.every(beat => beat.isRest)).toBeTrue();
+          else expect(beats.every(beat => !beat.isRest)).toBeTrue();
+        }
+      }
+    });
+
+    it('writes each call note as tab, with its name and interval under it and its pick stroke', () => {
+      const exercise = workout.exercises[0];
+      const beats = beatsOf(exercise.bars[0].barIndex);
+      expect(beats.map(beat => beat.lyrics)).toEqual(['D♯ ♯4', 'C♯ 3', 'D♯ ♯4', 'E 5']);
+      expect(beats.map(beat => beat.notes[0].pitch)).toEqual(
+        exercise.calls[0].map(note => ({ kind: 'fretted', string: note.string, fret: note.fret }))
+      );
+      expect(beats.map(beat => beat.effects.pickStroke)).toEqual(['down', 'up', 'down', 'up']);
+    });
+
+    it('is tab on the tuning it was given', () => {
+      const staff = exerciseTrack.staves[0];
+      expect(staff.tuning).toEqual([64, 59, 55, 50, 45, 40]);
+      expect(staff.showTablature).toBeTrue();
+      expect(exerciseTrack.id).toBe('workout-exercise');
+      expect(chordsTrack.id).toBe('workout-chords');
+    });
+  });
+
+  describe('on bass', () => {
+    const workout = build('lydian', A, 'bass');
+
+    it('writes in the bass clef, on the bass\'s strings, without pick strokes', () => {
+      const staff = workout.score.tracks[0].staves[0];
+      expect(staff.tuning).toEqual([43, 38, 33, 28]);
+      expect(staff.bars[0].clef).toBe('f4');
+      expect(workout.exercises.every(exercise => exercise.calls.flat().every(note => note.pick === 'none'))).toBeTrue();
+    });
+
+    it('calls the arpeggio an arpeggio, not a sweep', () => {
+      expect(workout.exercises[4].title).toBe('Arpeggio: ♯4 on top');
+    });
+  });
+
+  describe('stand-ins', () => {
+    it('replaces the substitute pentatonic in harmonic minor with the nearest family at another rhythm', () => {
+      const eighth = build('harmonicMinorMode1', A, 'guitar').exercises[7];
+      expect(eighth.replaces).toBe('substitutePentatonic');
+      expect(eighth.family).toBe('seventhArpeggios');
+      expect(eighth.rhythm).toBe('sixteenth');
+      expect(eighth.notice).toContain('no pentatonic inside the mode holds the characteristic note');
+    });
+
+    it('never puts the same family in at the same rhythm twice', () => {
+      for (const entry of MODE_WORKOUTS) {
+        for (const instrument of ['guitar', 'bass'] as const) {
+          const exercises = build(entry.modeId, A, instrument).exercises;
+          const pairs = exercises.map(exercise => `${exercise.family}@${exercise.rhythm}`);
+          expect(new Set(pairs).size).withContext(`${entry.modeId} on ${instrument}`).toBe(pairs.length);
+        }
+      }
+    });
+  });
+
+  it('builds the same workout from the same inputs', () => {
+    expect(build('dorian', 2, 'guitar')).toEqual(build('dorian', 2, 'guitar'));
+  });
+
+  describe('every mode, key and instrument', () => {
+    for (const entry of MODE_WORKOUTS) {
+      it(`${entry.modeId}: stays in the mode, holds the characteristic note, and fits the hand`, () => {
+        for (let tonic = 0; tonic < 12; tonic++) {
+          for (const instrument of ['guitar', 'bass'] as const) {
+            const where = `${entry.modeId} on ${tonic}, ${instrument}`;
+            const inputs = workoutInputsOf(entry.modeId, tonic, instrument);
+            const scales = workoutScalesOf(entry.modeId, tonic);
+            const workout = modeWorkout(inputs, scales);
+
+            expect(workout.exercises.length).withContext(where).toBe(10);
+            for (const exercise of workout.exercises) {
+              const context = `${where}, exercise ${exercise.number} (${exercise.family})`;
+              const { notesPerBar } = barRhythmOf(exercise.rhythm);
+              const sweep = exercise.family === 'arpeggioOnTop' && instrument === 'guitar';
+              if (exercise.replaces !== null) expect(exercise.notice).withContext(context).not.toBeNull();
+              expect(exercise.bars.length).withContext(context).toBe(16);
+              expect(exercise.calls.length).withContext(context).toBe(4);
+
+              exercise.calls.forEach((call, chordIndex) => {
+                expect(call.length).withContext(context).toBe(notesPerBar);
+                // In the mode.
+                for (const note of call) {
+                  expect(scales.mode).withContext(context).toContain((((note.midi - tonic) % 12) + 12) % 12);
+                  expect(inputs.tuning[note.string - 1] + note.fret).withContext(context).toBe(note.midi);
+                }
+                // The characteristic note, where the family promises it.
+                if (CHARACTERISTIC_FAMILIES.has(exercise.family)) {
+                  expect(call.some(note => note.characteristic !== null)).withContext(context).toBeTrue();
+                }
+                // One position: every fret inside the bar's window.
+                const window = exercise.windows[chordIndex];
+                for (const note of call) {
+                  expect(note.fret).withContext(context).toBeGreaterThanOrEqual(window);
+                  expect(note.fret).withContext(context).toBeLessThanOrEqual(window + WINDOW_SPAN);
+                }
+                // A sweep is one note per string.
+                if (sweep) {
+                  for (let index = 1; index < call.length; index++) {
+                    const step = Math.sign(call[index].midi - call[index - 1].midi);
+                    expect(call[index].string).withContext(context).toBe(call[index - 1].string - step);
+                  }
+                }
+              });
+            }
+          }
+        }
+      });
+    }
+  });
+});
