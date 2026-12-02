@@ -17,12 +17,17 @@ import { ComposerService } from '../../services/composer.service';
 import { sameLoopChord } from '../../services/mode-workout.data';
 import { WORKOUT_TEMPO_RANGE, WorkoutPageState } from '../../services/workout-page';
 import { CalibrationPlan, calibrationPlanOf } from '../../services/workout-listen/calibration-view';
-import { listenBarsOf } from '../../services/workout-listen/listen-bars';
+import { ListenBar, listenBarsOf } from '../../services/workout-listen/listen-bars';
 import { ListenState, WorkoutListenerService } from '../../services/workout-listen/workout-listener.service';
+import { RunReview, runReviewOf } from '../../services/workout-runs/run-history';
+import { ExerciseLadder, onLadder } from '../../services/workout-runs/workout-ladder';
+import { RunStart, WorkoutRun, workoutRunOf } from '../../services/workout-runs/workout-run';
+import { WorkoutProgress, WorkoutRunsService } from '../../services/workout-runs/workout-runs.service';
 import { Stage, stageOf, stagePositionOf } from '../../services/workout-stage';
 import { WorkoutView } from '../../services/workout-views';
 import { NeckDot, neckDotsOf } from '../../services/workout-views';
 import { WorkoutPage, WorkoutService } from '../../services/workout.service';
+import { WorkoutHistoryComponent } from './workout-history/workout-history.component';
 import { WorkoutNeckComponent } from './workout-neck/workout-neck.component';
 import { PlayedBeat, WorkoutScoreComponent } from './workout-score/workout-score.component';
 import { WorkoutStageComponent } from './workout-stage/workout-stage.component';
@@ -53,13 +58,16 @@ interface NeckState {
  * and the neck lighting each note. Space plays and pauses. Open in Composer hands the exercise on screen over as a new
  * composition.
  *
+ * Every pass of an exercise is kept as a run (W5): the listener reports it once its verdicts are in, and
+ * `WorkoutRunsService` keeps it and derives the history and the tempo ladder shown here.
+ *
  * Everything chosen lives in `WorkoutService`. What is held here is only what is on screen this moment: which loop
- * chip's picker is open, whether the player is playing, and the neck.
+ * chip's picker is open, whether the player is playing, the neck, and a run under review.
  */
 @Component({
   selector: 'app-workout',
   standalone: true,
-  imports: [DecimalPipe, WorkoutScoreComponent, WorkoutNeckComponent, WorkoutStageComponent],
+  imports: [DecimalPipe, WorkoutScoreComponent, WorkoutNeckComponent, WorkoutStageComponent, WorkoutHistoryComponent],
   templateUrl: './workout.component.html',
   styleUrls: ['./workout.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -71,6 +79,7 @@ export class WorkoutComponent implements OnInit, AfterViewInit, OnDestroy {
 
   readonly workout = inject(WorkoutService);
   readonly listener = inject(WorkoutListenerService);
+  readonly runs = inject(WorkoutRunsService);
   private readonly composer = inject(ComposerService);
   private readonly router = inject(Router);
   private readonly changes = inject(ChangeDetectorRef);
@@ -83,7 +92,8 @@ export class WorkoutComponent implements OnInit, AfterViewInit, OnDestroy {
   ];
   readonly displays: readonly { id: WorkoutPageState['display']; name: string }[] = [
     { id: 'stage', name: 'Stage' },
-    { id: 'tab', name: 'Tab' }
+    { id: 'tab', name: 'Tab' },
+    { id: 'history', name: 'History' }
   ];
   readonly playModes: readonly { id: WorkoutPageState['playMode']; name: string }[] = [
     { id: 'once', name: 'Once' },
@@ -109,6 +119,14 @@ export class WorkoutComponent implements OnInit, AfterViewInit, OnDestroy {
   calibrationStep = 0;
   /** Listening was asked for and the headphones notice has not been answered. */
   askingHeadphones = false;
+  progress: WorkoutProgress = this.runs.snapshot;
+  /** A kept run opened on the stage, and which of its responses is shown; null when none is. */
+  review: (RunReview & { bar: number }) | null = null;
+  /**
+   * What each exercise listened to was played with, by the bars handed to the listener: a pass is reported once its
+   * verdicts are in, by which time the page may be on another exercise.
+   */
+  private readonly runStarts = new WeakMap<readonly ListenBar[], RunStart>();
 
   ngOnInit(): void {
     this.workout.page$.pipe(takeUntil(this.destroy$)).subscribe(page => {
@@ -116,11 +134,25 @@ export class WorkoutComponent implements OnInit, AfterViewInit, OnDestroy {
       const chordNames = page.loop.map(chip => chip.name);
       if (viewChanged || !this.stage || chordNames.join('|') !== this.chordNames.join('|') || page.state.tempo !== this.page.state.tempo) {
         this.stage = page.view ? stageOf(page.view, chordNames) : null;
-        this.listener.listenTo(this.stage ? listenBarsOf(this.stage, page.state.tempo) : []);
+        const bars = this.stage ? listenBarsOf(this.stage, page.state.tempo) : [];
+        const start = this.workout.runStart();
+        if (start) this.runStarts.set(bars, start);
+        this.listener.listenTo(bars);
+        this.review = null;
       }
       this.page = page;
       this.chordNames = chordNames;
       if (viewChanged) this.showNeckAt(null);
+      void this.runs.show(page.state.modeId, page.state.instrument);
+      this.changes.markForCheck();
+    });
+    this.listener.passes$.pipe(takeUntil(this.destroy$)).subscribe(pass => {
+      const start = this.runStarts.get(pass.bars);
+      const run = start ? workoutRunOf(start, pass, crypto.randomUUID()) : null;
+      if (run) void this.runs.record(run);
+    });
+    this.runs.progress$.pipe(takeUntil(this.destroy$)).subscribe(progress => {
+      this.progress = progress;
       this.changes.markForCheck();
     });
     this.listener.state$.pipe(takeUntil(this.destroy$)).subscribe(listen => {
@@ -144,6 +176,8 @@ export class WorkoutComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    // The pass being played is kept as the page is left, while the page still hears it.
+    this.listener.flushPasses();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -271,7 +305,60 @@ export class WorkoutComponent implements OnInit, AfterViewInit, OnDestroy {
 
   onPlayingChange(playing: boolean): void {
     this.playing = playing;
+    if (playing) this.review = null;
     this.changes.markForCheck();
+  }
+
+  /** The ladder of the exercise on screen; null for Hear it. */
+  get ladder(): ExerciseLadder | null {
+    const selection = this.page.state.selection;
+    return selection === 'hearIt' ? null : (this.progress.ladders[selection] ?? null);
+  }
+
+  /** The tempo is between the ladder's steps: a run is kept and scored, but moves no ladder. */
+  get offLadder(): boolean {
+    return !onLadder(this.page.state.tempo);
+  }
+
+  /** The runs of the exercise on screen. */
+  get exerciseRuns(): WorkoutRun[] {
+    const selection = this.page.state.selection;
+    return this.progress.runs.filter(run => run.exercise === selection);
+  }
+
+  get historyCaption(): string {
+    const exercise = this.page.exercises.find(candidate => candidate.number === this.page.state.selection);
+    return exercise ? `Exercise ${exercise.number} · ${exercise.title}` : '';
+  }
+
+  /** Puts a kept run's workout back on the stage, with its first response's marks. */
+  openRun(run: WorkoutRun): void {
+    this.score?.stop();
+    if (!this.workout.openRun(run.inputs, run.exercise)) return;
+    this.review = { ...runReviewOf(run), bar: run.attempts[0]?.bar ?? 0 };
+    this.changes.markForCheck();
+  }
+
+  reviewBar(bar: number): void {
+    if (!this.review) return;
+    this.review = { ...this.review, bar };
+    this.changes.markForCheck();
+  }
+
+  closeReview(): void {
+    this.review = null;
+    this.changes.markForCheck();
+  }
+
+  /** Clearing cannot be undone, so it asks first, and says what goes with it. */
+  clearHistory(scope: 'exercise' | 'all'): void {
+    const what =
+      scope === 'exercise'
+        ? `every run of ${this.historyCaption}, and its tempo ladder`
+        : `every run of all ten ${this.page.scales.modeName} exercises on ${this.page.state.instrument}, and their tempo ladders`;
+    if (!window.confirm(`Clear ${what}? This cannot be undone.`)) return;
+    const selection = this.page.state.selection;
+    void this.runs.clear(scope === 'all' || selection === 'hearIt' ? null : selection);
   }
 
   /** The neck at a beat, or - not playing - in the first call's window. */

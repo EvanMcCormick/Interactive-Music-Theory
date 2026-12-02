@@ -47,6 +47,20 @@
         (change)="workout.setTempo(numberOf($event))"
       />
     </label>
+    @if (ladder; as step) {
+      <button
+        type="button"
+        class="ladder"
+        [class.current]="page.state.tempo === step.next"
+        [title]="'The ladder\'s next step for this exercise: pass at 90% or better, with no response under 75%, and the step above opens'"
+        (click)="workout.setTempo(step.next)"
+      >
+        Ladder ♩ {{ step.next }}
+      </button>
+    }
+    @if (offLadder) {
+      <span class="off-ladder" title="Runs at this tempo are kept and scored, but move no ladder">between ladder steps</span>
+    }
     <span class="spacer"></span>
     <button type="button" [class.current]="page.state.selection === 'hearIt'" (click)="workout.select('hearIt')">Hear it</button>
     <button type="button" [disabled]="!page.view" (click)="openInComposer()">Open in Composer</button>
@@ -104,6 +118,9 @@
               <span class="title">{{ exercise.title }}</span>
               @if (exercise.replaces) {
                 <span class="stand-in" title="A stand-in">*</span>
+              }
+              @if (progress.ladders[exercise.number]?.passed; as passed) {
+                <span class="passed" [title]="'Passed at ' + passed + ' BPM'">✓{{ passed }}</span>
               }
             </button>
           </li>
@@ -197,6 +214,37 @@
         </p>
       }
 
+      @if (progress.error) {
+        <p class="error" role="alert">{{ progress.error }}</p>
+      }
+
+      @if (review && page.state.display === 'stage' && !calibration) {
+        <section class="review" aria-label="Run under review">
+          <span class="caption">Run of {{ review.caption }}</span>
+          <span class="cells">
+            @for (chord of chordNames; track $index; let chordIndex = $index) {
+              <span class="chord">
+                <span class="name">{{ chord }}</span>
+                @for (cell of review.cells; track cell.bar) {
+                  @if (cell.chordIndex === chordIndex) {
+                    <button
+                      type="button"
+                      [class]="'cell ' + cell.grade"
+                      [class.current]="cell.bar === review.bar"
+                      [title]="cell.title"
+                      (click)="reviewBar(cell.bar)"
+                    >
+                      {{ cell.attempt }}
+                    </button>
+                  }
+                }
+              </span>
+            }
+          </span>
+          <button type="button" (click)="closeReview()">Close</button>
+        </section>
+      }
+
       @if (calibration) {
         <section class="calibrating" aria-live="polite">
           <span class="caption">Calibrating · step {{ calibrationStep + 1 }} of {{ calibrationSteps.length }}</span>
@@ -210,11 +258,26 @@
           [tempo]="page.state.tempo"
           [stringCount]="page.tuning.tuning.length"
           [clock]="score.clock$"
-          [listening]="listen.status === 'listening'"
-          [live]="listen.live"
-          [verdicts]="listen.verdicts"
+          [listening]="review !== null || listen.status === 'listening'"
+          [live]="review ? {} : listen.live"
+          [verdicts]="review?.verdicts ?? listen.verdicts"
+          [showBar]="review?.bar ?? null"
           (selected)="workout.select($event)"
         />
+      } @else if (page.state.display === 'history') {
+        @if (page.state.selection === 'hearIt') {
+          <p class="notice">Hear it keeps no history: pick an exercise to see its runs.</p>
+        } @else {
+          <app-workout-history
+            [runs]="exerciseRuns"
+            [ladder]="ladder"
+            [caption]="historyCaption"
+            [tonicNames]="page.tonicNames"
+            [loading]="progress.loading"
+            (opened)="openRun($event)"
+            (cleared)="clearHistory($event)"
+          />
+        }
       }
 
       <!-- Above the score, which runs to four systems: the neck stays in sight while it plays. -->
@@ -232,7 +295,7 @@
         [chordNames]="chordNames"
         [looping]="page.state.playMode === 'loop'"
         [metronome]="page.state.metronome"
-        [offstage]="page.state.display === 'stage' || !!calibration"
+        [offstage]="page.state.display !== 'tab' || !!calibration"
         (beatPlayed)="onBeatPlayed($event)"
         (finished)="onFinished()"
         (playingChange)="onPlayingChange($event)"

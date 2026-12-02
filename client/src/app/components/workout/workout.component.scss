@@ -161,6 +161,83 @@ input[type='number'] {
     margin-left: auto;
     color: var(--workout-amber);
   }
+
+  // The ladder's highest step passed, after the title (and its stand-in mark, which takes the margin when it is there).
+  .passed {
+    margin-left: auto;
+    color: #27ae60;
+    font-weight: 600;
+
+    .stand-in + & {
+      margin-left: 0.3rem;
+    }
+  }
+
+  .current .passed {
+    color: inherit;
+  }
+}
+
+.toolbar {
+  .ladder {
+    border-color: var(--workout-line);
+  }
+
+  .off-ladder {
+    color: var(--workout-muted);
+    font-size: 0.85rem;
+  }
+}
+
+// A kept run on the stage: each response as a cell under its chord, graded on the ladder's lines.
+.review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 6px;
+  border: 1px solid var(--workout-line);
+
+  .caption {
+    font-weight: 600;
+  }
+
+  .cells {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.9rem;
+    flex: 1;
+  }
+
+  .chord {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+
+    .name {
+      color: var(--workout-muted);
+      margin-right: 0.2rem;
+    }
+  }
+
+  .cell {
+    min-width: 1.8rem;
+    padding: 0.15rem 0.3rem;
+    border: 2px solid var(--workout-line);
+
+    &.good {
+      border-color: #27ae60;
+    }
+
+    &.fair {
+      border-color: #f5b041;
+    }
+
+    &.poor {
+      border-color: #e74c3c;
+    }
+  }
 }
 
 .stage {

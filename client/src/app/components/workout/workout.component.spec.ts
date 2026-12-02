@@ -1,14 +1,17 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, filter, firstValueFrom } from 'rxjs';
 import { Router, provideRouter } from '@angular/router';
 import { ComposerService } from '../../services/composer.service';
 import { WorkoutListenerService } from '../../services/workout-listen/workout-listener.service';
+import { WORKOUT_RUNS_DB, WorkoutRunsService } from '../../services/workout-runs/workout-runs.service';
+import { runInputsOf, scoredRunOf } from '../../services/workout-runs/workout-runs.spec-helper';
 import { PlaybackClock } from '../../services/workout-stage';
 import { WorkoutView } from '../../services/workout-views';
 import { WorkoutService } from '../../services/workout.service';
 import { WorkoutComponent } from './workout.component';
 import { PlayedBeat, WorkoutScoreComponent } from './workout-score/workout-score.component';
+import { WorkoutStageComponent } from './workout-stage/workout-stage.component';
 
 /** The score without alphaTab: it counts what the page asks of it. */
 @Component({ selector: 'app-workout-score', standalone: true, template: '' })
@@ -40,15 +43,30 @@ describe('WorkoutComponent', () => {
   let fixture: ComponentFixture<WorkoutComponent>;
   let workout: WorkoutService;
   let score: StubScoreComponent;
+  /** The runs are kept in a database of the spec's own, deleted after it. */
+  let dbName: string;
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [WorkoutComponent], providers: [provideRouter([])] })
+    dbName = `workout-page-spec-${Math.random().toString(36).slice(2)}`;
+    await TestBed.configureTestingModule({
+      imports: [WorkoutComponent],
+      providers: [provideRouter([]), { provide: WORKOUT_RUNS_DB, useValue: dbName }]
+    })
       .overrideComponent(WorkoutComponent, { remove: { imports: [WorkoutScoreComponent] }, add: { imports: [StubScoreComponent] } })
       .compileComponents();
     workout = TestBed.inject(WorkoutService);
     fixture = TestBed.createComponent(WorkoutComponent);
     fixture.detectChanges();
     score = fixture.debugElement.query(debug => debug.componentInstance instanceof StubScoreComponent).componentInstance;
+  });
+
+  afterEach(async () => {
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    await new Promise<void>(resolve => {
+      const request = indexedDB.deleteDatabase(dbName);
+      request.onsuccess = request.onerror = request.onblocked = () => resolve();
+    });
   });
 
   function press(target: EventTarget): KeyboardEvent {
@@ -156,6 +174,21 @@ describe('WorkoutComponent', () => {
       expect(listenTo.calls.mostRecent().args[0]).toEqual([]);
     });
 
+    it('keeps each pass of the exercise as a run - practised, with listening off', () => {
+      const runs = TestBed.inject(WorkoutRunsService);
+      const record = spyOn(runs, 'record').and.resolveTo();
+      // 60 BPM: the first response, bar 2, begins at 8 s. Played into it, then stopped - which puts the player back.
+      score.clock$.next({ timeMs: 0, playing: true, stampMs: performance.now() });
+      score.clock$.next({ timeMs: 9_000, playing: true, stampMs: performance.now() });
+      score.clock$.next({ timeMs: 0, playing: true, stampMs: performance.now() });
+      score.clock$.next({ timeMs: 0, playing: false, stampMs: performance.now() });
+      expect(record).toHaveBeenCalledTimes(1);
+      expect(record.calls.mostRecent().args[0]).toEqual(
+        jasmine.objectContaining({ exercise: 1, listened: false, ended: 'stopped', responsesBegun: 1, accuracy: null })
+      );
+      expect(record.calls.mostRecent().args[0].inputs).toEqual(jasmine.objectContaining({ modeId: 'lydian', tonic: 9, tempo: 60 }));
+    });
+
     it('plays the calibration through the score in place of the exercise, and hands back when it ends', () => {
       const begin = spyOn(listener, 'beginCalibration');
       const finish = spyOn(listener, 'finishCalibration').and.resolveTo();
@@ -173,6 +206,78 @@ describe('WorkoutComponent', () => {
       expect(score.view).toBe(workout.getPage().view);
       // The calibration's end is not the exercise's: running all ten does not move on.
       expect(workout.getPage().state.selection).toBe(1);
+    });
+  });
+
+  describe('history and the tempo ladder (W5)', () => {
+    let runs: WorkoutRunsService;
+
+    beforeEach(async () => {
+      runs = TestBed.inject(WorkoutRunsService);
+      await firstValueFrom(runs.progress$.pipe(filter(progress => progress.modeId === 'lydian' && !progress.loading)));
+    });
+
+    const stage = (): WorkoutStageComponent =>
+      fixture.debugElement.query(debug => debug.componentInstance instanceof WorkoutStageComponent).componentInstance;
+
+    it('marks the step each exercise has passed, and offers the next - setting the tempo only when asked', async () => {
+      await runs.record(scoredRunOf(4, { inputs: runInputsOf({ tempo: 60 }) }));
+      fixture.detectChanges();
+      const element: HTMLElement = fixture.nativeElement;
+      expect(element.querySelector('.exercises .passed')?.textContent?.trim()).toBe('✓60');
+      const ladder = element.querySelector<HTMLButtonElement>('button.ladder');
+      expect(ladder?.textContent?.trim()).toBe('Ladder ♩ 70');
+      expect(workout.getPage().state.tempo).toBe(60);
+      ladder?.click();
+      expect(workout.getPage().state.tempo).toBe(70);
+    });
+
+    it('says when the tempo is between the ladder\'s steps', () => {
+      workout.setTempo(95);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.off-ladder')).not.toBeNull();
+    });
+
+    it("shows the exercise's history in place of the stage, with the score still offstage", () => {
+      workout.setDisplay('history');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-workout-history')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('app-workout-stage')).toBeNull();
+      expect(score.offstage).toBeTrue();
+    });
+
+    it('opens a kept run on the stage with its marks, response by response, until Play', () => {
+      workout.setDisplay('history');
+      const run = scoredRunOf(3, { exercise: 3, inputs: runInputsOf({ tonic: 2, tempo: 80 }) });
+      fixture.componentInstance.openRun(run);
+      fixture.detectChanges();
+      expect(workout.getPage().state).toEqual(jasmine.objectContaining({ tonic: 2, tempo: 80, selection: 3, display: 'stage' }));
+      expect(stage().showBar).toBe(2);
+      expect(stage().listening).toBeTrue();
+      expect(stage().verdicts[16]).toEqual({ state: 'done', verdict: run.attempts[11].verdict ?? jasmine.anything() });
+
+      fixture.componentInstance.reviewBar(7);
+      fixture.detectChanges();
+      expect(stage().showBar).toBe(7);
+
+      score.playingChange.emit(true);
+      fixture.detectChanges();
+      expect(fixture.componentInstance.review).toBeNull();
+      expect(stage().showBar).toBeNull();
+    });
+
+    it('asks before clearing, says it cannot be undone, and clears nothing when told no', () => {
+      const confirm = spyOn(window, 'confirm').and.returnValue(false);
+      const clear = spyOn(runs, 'clear').and.resolveTo();
+      workout.select(2);
+      fixture.componentInstance.clearHistory('exercise');
+      expect(confirm.calls.mostRecent().args[0]).toContain('cannot be undone');
+      expect(clear).not.toHaveBeenCalled();
+      confirm.and.returnValue(true);
+      fixture.componentInstance.clearHistory('exercise');
+      expect(clear).toHaveBeenCalledWith(2);
+      fixture.componentInstance.clearHistory('all');
+      expect(clear).toHaveBeenCalledWith(null);
     });
   });
 });
