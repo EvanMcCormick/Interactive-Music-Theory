@@ -3,6 +3,7 @@ import { WorkoutInputs, WorkoutInstrument, WorkoutScales } from '../models/mode-
 import { modeWorkoutDataOf } from './mode-workout.data';
 import { MusicTheoryService } from './music-theory.service';
 import { ProgressionKeyContext } from './progression-key-context';
+import { workoutScalesOf as resolvedScalesOf } from './workout-scales';
 
 /**
  * Scales and inputs for Mode Workout specs, resolved the way the page will resolve them (W2): through
@@ -18,17 +19,11 @@ export function intervalsOf(scaleId: string): readonly number[] {
   return scale.intervals;
 }
 
-/** What W2 will hand `modeWorkout` for a mode in a key. */
+/** What the page hands `modeWorkout` for a mode in a key (`workoutScalesOf`); throws where it would get null. */
 export function workoutScalesOf(modeId: string, tonic: number): WorkoutScales {
-  const data = modeWorkoutDataOf(modeId);
-  const scale = keys.findScale(modeId);
-  if (!data || !scale) throw new Error(`No workout for '${modeId}'`);
-  return {
-    modeName: scale.name,
-    mode: scale.intervals,
-    compareWith: intervalsOf(data.compareWith),
-    preferSharps: keys.spellingFor(tonic, modeId, scale, scale.preferSharps)
-  };
+  const scales = resolvedScalesOf(keys, modeId, tonic);
+  if (!scales) throw new Error(`No workout for '${modeId}'`);
+  return scales;
 }
 
 /** A mode's shipped workout in a key, on standard guitar or bass, at 100 BPM. */

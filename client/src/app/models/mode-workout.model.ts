@@ -59,6 +59,8 @@ export interface WorkoutScales {
   mode: readonly number[];
   /** The comparison scale's intervals. */
   compareWith: readonly number[];
+  /** The comparison scale's display name: `'Ionian'`. Hear it names what it plays. */
+  compareWithName: string;
   /** How the key spells its notes (`ProgressionKeyContext.spellingFor`). */
   preferSharps: boolean;
 }
