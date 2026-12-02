@@ -5,9 +5,9 @@
 [2026-12-01-mode-workout-w3.md](2026-12-01-mode-workout-w3.md), and on `main` since 2026-12-01. W4 - the video's
 stage and listening - implemented to [2026-12-01-mode-workout-w4.md](2026-12-01-mode-workout-w4.md) and on `main` since
 2026-12-01, with its real-take fixtures and real-microphone checks still owed by hand. W5 - history and the tempo
-ladder - planned to [2026-12-02-mode-workout-w5.md](2026-12-02-mode-workout-w5.md) on 2026-12-02, its code run first;
-not yet built. Agreed with the user on 2026-12-01 in a brainstorming session, section by section. What building W1-W4
-corrected and what planning W4 and W5 changed are at the end of this document.
+ladder - implemented to [2026-12-02-mode-workout-w5.md](2026-12-02-mode-workout-w5.md) and on `main` since 2026-12-02,
+its hand checks still owed with W4's. Agreed with the user on 2026-12-01 in a brainstorming session, section by
+section. What building W1-W5 corrected and what planning W4 and W5 changed are at the end of this document.
 
 A practice page that teaches a mode by playing it with you. It is a call-and-response drill over a chord loop: the app
 plays one bar (MY TURN), you play it back three times over the same chord (YOUR TURN). There are ten exercises, each
@@ -455,3 +455,28 @@ kept one run per exercise and per pass. The `/workout` chunk grows to about 118 
 the dates were formatted with `Intl` rather than Angular's `DatePipe`, which had put 9 kB into it. The ladder's lines
 are only as good as the verdicts under them, which wait on W4's real takes (W4 plan Task 16); W5's own hand checks are
 its plan's Task 11.
+
+## What building W5 corrected
+
+W5 landed on 2026-12-02 as nine code commits, test first, to the plan, and this record; the user asked for it to be
+run once the plan was on main. The commits are the ones the plan was proven with, put onto the plan's own commit
+unchanged: the client matched the proven branch file for file. Suite: **4,932 specs, 0 failures**, against W4's 4,884;
+the app and the specs type-check. The `/workout` chunk is 117.6 kB (94 kB after W4); the first bundle is unchanged at
+823.42 kB. No code changed while verifying.
+
+**Plan Task 10 (verification), performed 2026-12-02 in the browser pane with W4's stand-in mic,** calibrated at 85 ms
+(80 injected). All nine checks came out as the plan says, except one wording:
+1. **A run's timing read "13 ms late", not "On time".** Both listened runs were 13 ms late on average; "On time" is
+   under 10 ms either way, so it reads the stand-in's sync on the day, not the scoring - while proving, the same run
+   came in under 10. The plan's check 6 now says timing is a mean offset, "On time" only within 10 ms.
+
+Seen in passing, older than W5 and not changed: **Play pressed while All ten's score is still loading does nothing.**
+The player is not ready until alphaTab has laid out all ten exercises; a second press plays. W2's score player, not
+W5's code. Calibrating made no run; a play stopped before the first response made none either, as designed.
+
+**Owed by hand - not performed, never passed:**
+- **Plan Task 11, W5's hand checks:** a real pass on guitar, the ladder over a session, the history read by eye after
+  a dozen runs, a review of a run with mistakes, and bass's ladder apart from guitar's. No real playing has been
+  scored, and the ladder's lines are only as good as verdicts that are not yet tuned.
+- From W4: Task 16 (real takes as fixtures) and Task 17 (the real-microphone checks).
+- From W1-W2: the 21 loops' ear check and the page listen-through.

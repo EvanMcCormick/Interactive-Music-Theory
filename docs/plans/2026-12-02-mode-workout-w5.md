@@ -2988,7 +2988,8 @@ checked while proving the plan:
    ladder still at 100, next 110.
 4. Reload the page: both runs are still there (History), with `✓100`; the tempo is back at 60, not moved by the ladder.
 5. Listening off, Play, Stop about 15 s in: History lists "Practised · stopped, 2 of 12 responses".
-6. History: newest first, the 100% run ticked, timing "On time", Open on both listened runs and not on the practised one.
+6. History: newest first, the 100% run ticked, timing as a mean offset - "On time" only within 10 ms, so the
+   stand-in's sync can make it "13 ms late" - Open on both listened runs and not on the practised one.
 7. Open the 96% run: the page goes to ♩ = 110 on the stage, the review row over it; the first response shows two red dots,
    its circle and cell poor. Click B Maj's 2: its bar, "Attempt 2: 4 of 4 right". Play ends the review.
 8. Clear this exercise's history, answer Cancel: nothing changes. Again, OK: the runs, the `✓` and the ladder go
