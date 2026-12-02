@@ -1,0 +1,351 @@
+// The stage: the video's layout in the page's own colours - the turn amber over a call and green over a response, as
+// the score's frames were, the tab on a light panel, the strip flat with colour only on the exercise on screen.
+:host {
+  display: block;
+  --stage-call: #f1c40f;
+  --stage-response: #27ae60;
+  --stage-panel: #fdfefe;
+  --stage-ink: #1b2631;
+}
+
+.stage {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 1.5rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 6px;
+  background: var(--workout-raised, #34495e);
+
+  .caption {
+    flex: 1;
+    font-weight: 600;
+  }
+
+  .field {
+    color: var(--workout-muted, #adbcc8);
+
+    strong {
+      color: var(--workout-ink, #ecf0f1);
+    }
+  }
+}
+
+.main {
+  display: grid;
+  grid-template-columns: minmax(10rem, 13rem) 1fr;
+  gap: 0.6rem;
+}
+
+.turn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.8rem 0.6rem;
+  border: 3px solid var(--workout-line, #46617c);
+  border-radius: 8px;
+  text-align: center;
+
+  &.call {
+    border-color: var(--stage-call);
+
+    .label {
+      color: var(--stage-call);
+    }
+  }
+
+  &.response {
+    border-color: var(--stage-response);
+
+    .label {
+      color: var(--stage-response);
+    }
+  }
+
+  .label {
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+  }
+
+  .prompt {
+    color: var(--workout-muted, #adbcc8);
+  }
+
+  .counter {
+    display: flex;
+    gap: 0.4rem;
+    margin: 0.3rem 0;
+  }
+
+  .attempt {
+    display: grid;
+    place-items: center;
+    width: 1.9rem;
+    height: 1.9rem;
+    border: 2px solid var(--workout-line, #46617c);
+    border-radius: 50%;
+    font-weight: 700;
+    color: var(--workout-muted, #adbcc8);
+
+    &.done {
+      border-color: var(--stage-response);
+      color: var(--stage-response);
+    }
+
+    &.current {
+      border-color: var(--stage-response);
+      background: var(--stage-response);
+      color: #fff;
+    }
+  }
+
+  // How each attempt went, once its verdict is in: the ladder's lines, 90% and 75%.
+  .attempt.good {
+    box-shadow: 0 0 0 3px #27ae60;
+  }
+
+  .attempt.fair {
+    box-shadow: 0 0 0 3px #f5b041;
+  }
+
+  .attempt.poor {
+    box-shadow: 0 0 0 3px #e74c3c;
+  }
+
+  .attempt.pending {
+    box-shadow: 0 0 0 3px rgba(173, 188, 200, 0.35);
+  }
+
+  .verdict {
+    font-size: 0.8rem;
+    color: var(--workout-ink, #ecf0f1);
+  }
+
+  .letter {
+    font-size: 4.2rem;
+    font-weight: 800;
+    line-height: 1;
+
+    small {
+      font-size: 1.2rem;
+      font-weight: 600;
+      margin-left: 0.2rem;
+      color: var(--workout-muted, #adbcc8);
+    }
+  }
+
+  .line {
+    font-weight: 600;
+  }
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  padding: 0.3rem 0.5rem;
+  border-radius: 8px;
+  background: var(--stage-panel);
+  min-height: 12rem;
+
+  &.small {
+    min-height: 0;
+    max-width: 32rem;
+    opacity: 0.85;
+  }
+
+  .end {
+    padding: 0.6rem;
+    color: #7f8c8d;
+  }
+}
+
+.next {
+  display: grid;
+  grid-template-columns: minmax(10rem, 13rem) 1fr;
+  gap: 0.6rem;
+  align-items: center;
+
+  .next-label {
+    text-align: center;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    color: var(--workout-muted, #adbcc8);
+
+    small {
+      display: block;
+      font-weight: 600;
+      letter-spacing: 0;
+      color: var(--workout-ink, #ecf0f1);
+    }
+  }
+}
+
+.tab {
+  width: 100%;
+  height: auto;
+  font-family: system-ui, sans-serif;
+
+  .string {
+    stroke: #95a5a6;
+    stroke-width: 1;
+  }
+
+  .beat {
+    stroke: #d5dbdb;
+    stroke-width: 1;
+
+    &.edge {
+      stroke: #566573;
+      stroke-width: 2;
+    }
+  }
+
+  .tuplet {
+    fill: none;
+    stroke: #566573;
+    stroke-width: 1.2;
+  }
+
+  .tuplet-label,
+  .pick,
+  .mark {
+    text-anchor: middle;
+    font-size: 13px;
+    fill: #566573;
+  }
+
+  .mark {
+    fill: #d68910;
+    font-size: 15px;
+  }
+
+  .fret-ground {
+    fill: var(--stage-panel);
+  }
+
+  .fret {
+    text-anchor: middle;
+    dominant-baseline: central;
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .interval {
+    text-anchor: middle;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .dot {
+    stroke-width: 2;
+
+    &.right {
+      fill: #27ae60;
+      stroke: #27ae60;
+    }
+
+    &.early,
+    &.late {
+      fill: #f5b041;
+      stroke: #f5b041;
+    }
+
+    &.wrong {
+      fill: #e74c3c;
+      stroke: #e74c3c;
+    }
+
+    &.missed {
+      fill: none;
+      stroke: #95a5a6;
+      stroke-dasharray: 3 2;
+    }
+
+    &.hit {
+      fill: none;
+      stroke: #27ae60;
+      stroke-width: 3;
+    }
+
+    &.miss-live {
+      fill: none;
+      stroke: #e74c3c;
+      stroke-width: 3;
+    }
+
+    &.waiting {
+      fill: none;
+      stroke: #d5dbdb;
+    }
+  }
+
+  .dot-arrow {
+    text-anchor: middle;
+    dominant-baseline: central;
+    font-size: 16px;
+    font-weight: 700;
+    fill: #b9770e;
+  }
+
+  .playhead {
+    stroke: var(--stage-response);
+    stroke-width: 2;
+    opacity: 0.7;
+  }
+
+  .lit .fret-ground {
+    fill: #fdebd0;
+    stroke: #d68910;
+    stroke-width: 2;
+  }
+}
+
+.progress {
+  display: grid;
+  grid-template-columns: 1.6fr repeat(10, 1fr);
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  button {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    padding: 0.3rem 0;
+    border: 1px solid var(--workout-line, #46617c);
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &.current {
+      border-color: var(--workout-current, #3498db);
+    }
+
+    &:hover:not(.current) {
+      border-color: var(--workout-muted, #adbcc8);
+    }
+  }
+
+  .fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--workout-current, #3498db);
+    opacity: 0.55;
+  }
+
+  .name {
+    position: relative;
+    font-weight: 600;
+  }
+}

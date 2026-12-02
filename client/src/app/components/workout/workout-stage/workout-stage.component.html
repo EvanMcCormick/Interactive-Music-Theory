@@ -1,0 +1,101 @@
+<ng-template #tab let-bar let-lit="lit" let-playhead="playhead" let-dots="dots">
+  <svg class="tab" [attr.viewBox]="'0 0 ' + bar.width + ' ' + bar.height" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Tab for the bar">
+    @for (y of bar.strings; track $index) {
+      <line class="string" x1="28" [attr.x2]="bar.width - 20" [attr.y1]="y" [attr.y2]="y" />
+    }
+    @for (x of bar.beats; track $index) {
+      <line class="beat" [class.edge]="$first || $last" [attr.x1]="x" [attr.x2]="x" [attr.y1]="bar.strings[0]" [attr.y2]="bar.strings[bar.strings.length - 1]" />
+    }
+    @for (tuplet of bar.tuplets; track $index) {
+      <!-- Broken around its number, as engraved tuplets are. -->
+      <path class="tuplet" [attr.d]="'M' + tuplet.x1 + ' 51 V45 H' + (tuplet.labelX - 7) + ' M' + (tuplet.labelX + 7) + ' 45 H' + tuplet.x2 + ' V51'" />
+      <text class="tuplet-label" [attr.x]="tuplet.labelX" y="49">{{ tuplet.label }}</text>
+    }
+    @if (playhead !== null) {
+      <line class="playhead" [attr.x1]="playhead" [attr.x2]="playhead" y1="8" [attr.y2]="bar.height - 4" />
+    }
+    @for (note of bar.notes; track $index) {
+      <g [class.lit]="lit === $index">
+        @if (note.mark) {
+          <text class="mark" [attr.x]="note.x" y="16">{{ note.mark }}</text>
+        }
+        @if (note.pick) {
+          <text class="pick" [attr.x]="note.x" y="33">{{ note.pick }}</text>
+        }
+        <rect class="fret-ground" [attr.x]="note.x - 11" [attr.y]="note.y - 11" width="22" height="22" rx="5" />
+        <text class="fret" [attr.x]="note.x" [attr.y]="note.y" [attr.fill]="note.colour">{{ note.fret }}</text>
+        <text class="interval" [attr.x]="note.x" [attr.y]="bar.labelY" [attr.fill]="note.colour">{{ note.interval }}</text>
+        @if (dots?.[$index]; as dot) {
+          <circle class="dot" [class]="'dot ' + dot" [attr.cx]="note.x" [attr.cy]="bar.dotY" r="6">
+            <title>{{ dot }}</title>
+          </circle>
+          @if (dot === 'early' || dot === 'late') {
+            <text class="dot-arrow" [attr.x]="note.x + (dot === 'early' ? -11 : 11)" [attr.y]="bar.dotY">{{ dot === 'early' ? '‹' : '›' }}</text>
+          }
+        }
+      </g>
+    }
+  </svg>
+</ng-template>
+
+<section class="stage" aria-label="Stage">
+  <header class="strip">
+    <span class="caption">{{ caption }}</span>
+    <span class="field">Chord <strong>{{ shown.chord || '-' }}</strong></span>
+    <span class="field">Next <strong>{{ shown.nextChord || '-' }}</strong></span>
+    <span class="field">♩ = <strong>{{ tempo }}</strong></span>
+  </header>
+
+  <div class="main">
+    <div class="turn" [class.call]="shown.turn?.tone === 'call'" [class.response]="shown.turn?.tone === 'response'">
+      <span class="label">{{ shown.turn?.label ?? 'READY' }}</span>
+      <span class="prompt">{{ shown.turn?.prompt ?? 'Play counts you in' }}</span>
+      <span class="counter" aria-label="Attempt">
+        @for (circle of circles; track circle.number) {
+          <span class="attempt" [class]="'attempt ' + circle.state + ' ' + circle.grade" [title]="circle.title">{{ circle.number }}</span>
+        }
+      </span>
+      @if (verdictLine) {
+        <span class="verdict">{{ verdictLine }}</span>
+      }
+      @if (shown.letter) {
+        <span class="letter">{{ shown.letter }}<small>{{ shown.quality }}</small></span>
+      } @else {
+        <span class="line">{{ shown.quality }}</span>
+      }
+    </div>
+    <div class="bar">
+      @if (shown.bar) {
+        <ng-container *ngTemplateOutlet="tab; context: { $implicit: shown.bar, lit: litNote, playhead: playheadX, dots: dots }" />
+      }
+    </div>
+  </div>
+
+  <div class="next">
+    <span class="next-label">NEXT<small>{{ shown.nextChord }}</small></span>
+    <div class="bar small">
+      @if (shown.next) {
+        <ng-container *ngTemplateOutlet="tab; context: { $implicit: shown.next, lit: null, playhead: null, dots: null }" />
+      } @else {
+        <span class="end">Last chord</span>
+      }
+    </div>
+  </div>
+
+  <ol class="progress" aria-label="Exercises">
+    <li>
+      <button type="button" [class.current]="isCurrent('hearIt')" (click)="select('hearIt')">
+        <span class="fill" [style.width.%]="isCurrent('hearIt') ? progress * 100 : 0"></span>
+        <span class="name">Hear it</span>
+      </button>
+    </li>
+    @for (exercise of exercises; track exercise.number) {
+      <li>
+        <button type="button" [class.current]="isCurrent(exercise.number)" [title]="exercise.title" (click)="select(exercise.number)">
+          <span class="fill" [style.width.%]="isCurrent(exercise.number) ? progress * 100 : 0"></span>
+          <span class="name">{{ exercise.number }}</span>
+        </button>
+      </li>
+    }
+  </ol>
+</section>
