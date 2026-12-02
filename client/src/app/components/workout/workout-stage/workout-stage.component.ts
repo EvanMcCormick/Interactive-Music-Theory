@@ -127,6 +127,8 @@ export class WorkoutStageComponent implements OnChanges, OnDestroy {
   @Input() listening = false;
   @Input() live: Readonly<Record<number, LiveMarks>> = {};
   @Input() verdicts: Readonly<Record<number, AttemptVerdict>> = {};
+  /** A bar to show while stopped, in place of the last one played: a kept run's response, under review (W5). */
+  @Input() showBar: number | null = null;
 
   /** A segment of the strip clicked: an exercise's number, or Hear it. */
   @Output() readonly selected = new EventEmitter<number | 'hearIt'>();
@@ -169,9 +171,10 @@ export class WorkoutStageComponent implements OnChanges, OnDestroy {
       this.shownBar = -1;
       if (changes['stage']) this.heldBar = null;
       this.follow();
-    } else if (changes['live'] || changes['verdicts'] || changes['listening']) {
-      this.refreshMarks();
+    } else if (changes['showBar']) {
+      this.follow();
     }
+    if (changes['live'] || changes['verdicts'] || changes['listening']) this.refreshMarks();
   }
 
   ngOnDestroy(): void {
@@ -225,6 +228,8 @@ export class WorkoutStageComponent implements OnChanges, OnDestroy {
     let bar = position?.bar ?? 0;
     if (this.latest.playing) {
       if (bar > 0) this.heldBar = bar;
+    } else if (this.showBar !== null) {
+      bar = this.showBar;
     } else if (bar === 0) {
       // Stopped: the bar last played, or before any, the lead-in, waiting.
       bar = this.heldBar ?? 0;

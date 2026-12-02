@@ -4,6 +4,7 @@ import { modeWorkout } from '../../../services/mode-workout';
 import { workoutInputsOf, workoutScalesOf } from '../../../services/mode-workout.spec-helper';
 import { PlaybackClock, stageOf } from '../../../services/workout-stage';
 import { exerciseViewOf } from '../../../services/workout-views';
+import { verdictWith } from '../../../services/workout-runs/workout-runs.spec-helper';
 import { WorkoutStageComponent } from './workout-stage.component';
 
 describe('WorkoutStageComponent', () => {
@@ -156,6 +157,33 @@ describe('WorkoutStageComponent', () => {
       fixture.componentRef.setInput('stage', stageOf(exerciseViewOf(workout, 2), ['A Maj', 'B Maj', 'A Maj', 'G♯ min']));
       fixture.detectChanges();
       expect(component.shown.turn).toBeNull();
+    });
+  });
+
+  describe('a kept run under review (W5)', () => {
+    const now = (timeMs: number, playing: boolean): PlaybackClock => ({ timeMs, playing, stampMs: performance.now() });
+
+    beforeEach(() => {
+      fixture.componentRef.setInput('listening', true);
+      fixture.componentRef.setInput('verdicts', { 7: { state: 'done', verdict: verdictWith(3) } });
+      fixture.componentRef.setInput('showBar', 7);
+      fixture.detectChanges();
+    });
+
+    it('shows the bar asked for while stopped, with its marks', () => {
+      expect(component.shown.chord).toBe('B Maj');
+      expect(component.shown.turn?.attempt).toBe(2);
+      expect(component.dots).toEqual(['right', 'right', 'right', 'missed']);
+      expect(component.verdictLine).toBe('Attempt 2: 3 of 4 right');
+    });
+
+    it('follows the player once it plays, and goes back to what was played when the review ends', () => {
+      clock.next(now(9_000, true));
+      expect(component.shown.turn?.attempt).toBe(1);
+      clock.next(now(0, false));
+      fixture.componentRef.setInput('showBar', null);
+      fixture.detectChanges();
+      expect(component.shown.turn?.attempt).toBe(1);
     });
   });
 
