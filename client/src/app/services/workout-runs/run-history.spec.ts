@@ -1,5 +1,6 @@
 import { MODE_WORKOUT_GENERATOR_VERSION } from '../../models/mode-workout.model';
 import { accuracyTrendOf, historyRowsOf, runReviewOf, runTimeOf, trendYOf } from './run-history';
+import { correctedRunOf } from './workout-run';
 import { runInputsOf, scoredRunOf, verdictWith } from './workout-runs.spec-helper';
 
 describe('the run history', () => {
@@ -73,4 +74,17 @@ describe('the run history', () => {
     expect(review.caption).toBe(`${runTimeOf(run.startedAt)} · ${Math.round((run.accuracy ?? 0) * 100)}%`);
     expect(runReviewOf({ ...run, accuracy: null }).caption).toContain('not scored');
   });
+
+  it("counts a run's corrected notes, and grades and scores a corrected response by its corrected marks (W6)", () => {
+    const run = correctedRunOf(correctedRunOf(scoredRunOf(4), 2, 0, 'wrong'), 2, 1, 'missed');
+    const [row] = historyRowsOf([run], ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B']);
+    expect(row.corrections).toBe(2);
+    expect(row.result).toBe('96%');
+    expect(row.passed).toBeFalse();
+    const review = runReviewOf(run);
+    expect(review.cells[0].grade).toBe('poor');
+    expect(review.verdicts[2]).toEqual({ state: 'done', verdict: run.attempts[0].verdict } as never);
+    expect(historyRowsOf([scoredRunOf(4)], [])[0].corrections).toBe(0);
+  });
+
 });

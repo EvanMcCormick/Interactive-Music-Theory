@@ -1,6 +1,6 @@
 import { AttemptVerdict } from '../workout-listen/workout-listener.service';
 import { PASS_ACCURACY, PASS_FLOOR, onLadder, runPassesStep } from './workout-ladder';
-import { WorkoutRun, rebuildableRun } from './workout-run';
+import { WorkoutRun, correctionsIn, rebuildableRun } from './workout-run';
 
 /**
  * What the History view shows of an exercise's runs (W5, design Part 4), and what opening one puts back on the stage.
@@ -21,6 +21,8 @@ export interface HistoryRow {
   result: string;
   /** `12 ms late`, `On time`, or ''. */
   timing: string;
+  /** How many of its notes the player corrected (W6): its score is theirs. */
+  corrections: number;
   /** It passed its step. */
   passed: boolean;
   /** Its marks can go back on its tab: it was listened to, and the generator has not changed since. */
@@ -64,6 +66,7 @@ export function historyRowsOf(runs: readonly WorkoutRun[], tonicNames: readonly 
         offLadder: !onLadder(run.inputs.tempo),
         result: resultOf(run),
         timing: timingOf(run.meanOffsetMs),
+        corrections: correctionsIn(run),
         passed: runPassesStep(run),
         openable: run.attempts.length > 0 && rebuildable,
         note: run.attempts.length > 0 && !rebuildable ? 'Made by an earlier generator: its tab cannot be rebuilt, so only its numbers are shown.' : null

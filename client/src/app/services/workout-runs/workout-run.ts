@@ -1,6 +1,6 @@
 import { ExerciseKind, LoopChord, MODE_WORKOUT_GENERATOR_VERSION, WorkoutInstrument } from '../../models/mode-workout.model';
 import { ListenBar } from '../workout-listen/listen-bars';
-import { BarVerdict } from '../workout-listen/verdict';
+import { BarVerdict, NoteMark } from '../workout-listen/verdict';
 import { AttemptVerdict, ListenedPass } from '../workout-listen/workout-listener.service';
 
 /**
@@ -9,6 +9,10 @@ import { AttemptVerdict, ListenedPass } from '../workout-listen/workout-listener
  *
  * A workout is derived from its inputs, never stored, so a run keeps only those inputs and the verdicts. While the
  * generator is the same version, the inputs rebuild the run's tab exactly and its marks go back on it.
+ *
+ * **The player can correct any mark** (W6, the user's decision of 2026-12-02): they heard themselves better than the
+ * app did. The correction is the verdict from then on - the response, the run and the ladder are scored by it - and the
+ * marks listening gave are kept beside it, so the run can be saved as takes to tune listening against.
  */
 
 /** What a run was played with: enough to rebuild its tab exactly while `generatorVersion` is the generator's own. */
@@ -39,6 +43,11 @@ export interface RunAttempt {
   /** Basic Pitch's verdict; null with a `reason` when there is none. */
   verdict: BarVerdict | null;
   reason: string | null;
+  /**
+   * The marks listening gave, once the player has corrected any (W6): `verdict` then holds the corrected marks. Absent
+   * while nothing is corrected - every run before W6, and most after.
+   */
+  heardMarks?: NoteMark[];
 }
 
 export interface WorkoutRun {
@@ -126,6 +135,57 @@ function meanOffsetOf(verdicts: readonly BarVerdict[]): number | null {
     verdict.notes.filter(note => note.mark !== 'missed' && note.mark !== 'wrong' && note.offsetMs !== null).map(note => note.offsetMs ?? 0)
   );
   return offsets.length ? Math.round(offsets.reduce((sum, offset) => sum + offset, 0) / offsets.length) : null;
+}
+
+/** The notes of a response the player has corrected: their indexes. */
+export function correctedNotesOf(attempt: RunAttempt): number[] {
+  const heard = attempt.heardMarks;
+  const notes = attempt.verdict?.notes ?? [];
+  return heard ? notes.flatMap((note, index) => (note.mark !== heard[index] ? [index] : [])) : [];
+}
+
+/** How many notes of a run the player has corrected. */
+export function correctionsIn(run: WorkoutRun): number {
+  return run.attempts.reduce((sum, attempt) => sum + correctedNotesOf(attempt).length, 0);
+}
+
+/**
+ * `run` with note `note` of the response at view bar `bar` marked `mark` by the player - or put back as listening heard
+ * it, when `mark` is null - and scored again: the response, and the run if it was scored. A response with no verdict has
+ * nothing to correct, and comes back as it was.
+ */
+export function correctedRunOf(run: WorkoutRun, bar: number, note: number, mark: NoteMark | null): WorkoutRun {
+  const attempts = run.attempts.map(attempt => {
+    const verdict = attempt.verdict;
+    if (attempt.bar !== bar || !verdict || note < 0 || note >= verdict.notes.length) return attempt;
+    const heard = attempt.heardMarks ?? verdict.notes.map(each => each.mark);
+    const marks = verdict.notes.map((each, index) => (index === note ? (mark ?? heard[index]) : each.mark));
+    const { heardMarks: _, ...rest } = attempt;
+    const corrected = marks.some((each, index) => each !== heard[index]);
+    return { ...rest, verdict: verdictMarked(verdict, marks), ...(corrected ? { heardMarks: heard } : {}) };
+  });
+  const judged = attempts.flatMap(attempt => (attempt.verdict ? [attempt.verdict] : []));
+  return {
+    ...run,
+    attempts,
+    accuracy: run.accuracy === null ? null : accuracyOf(judged),
+    meanOffsetMs: run.accuracy === null ? run.meanOffsetMs : meanOffsetOf(judged)
+  };
+}
+
+/** `verdict` with its notes marked `marks`, its accuracy and mean offset worked out again as `barVerdictOf` does. */
+function verdictMarked(verdict: BarVerdict, marks: readonly NoteMark[]): BarVerdict {
+  const notes = verdict.notes.map((each, index) => ({ ...each, mark: marks[index] }));
+  const right = notes.filter(each => each.mark === 'right').length;
+  const offsets = notes.flatMap(each =>
+    (each.mark === 'right' || each.mark === 'early' || each.mark === 'late') && each.offsetMs !== null ? [each.offsetMs] : []
+  );
+  return {
+    notes,
+    extras: verdict.extras,
+    accuracy: notes.length ? right / notes.length : 0,
+    meanOffsetMs: offsets.length ? offsets.reduce((sum, offset) => sum + offset, 0) / offsets.length : null
+  };
 }
 
 /** Whether a run's tab can be rebuilt as it was: the generator has not changed since. */

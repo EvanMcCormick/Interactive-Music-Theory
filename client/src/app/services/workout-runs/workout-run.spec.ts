@@ -1,6 +1,7 @@
 import { AttemptVerdict, ListenedPass } from '../workout-listen/workout-listener.service';
 import { MODE_WORKOUT_GENERATOR_VERSION } from '../../models/mode-workout.model';
-import { rebuildableRun, workoutRunOf, workoutRunRecordOf } from './workout-run';
+import { correctedNotesOf, correctedRunOf, correctionsIn, rebuildableRun, workoutRunOf, workoutRunRecordOf } from './workout-run';
+import { runPassesStep } from './workout-ladder';
 import { RESPONSE_BARS, exerciseBarsAt, runInputsOf, runStartOf, scoredRunOf, verdictWith } from './workout-runs.spec-helper';
 
 describe('workoutRunOf', () => {
@@ -95,5 +96,59 @@ describe('workoutRunRecordOf', () => {
     expect(workoutRunRecordOf('run')).toBeNull();
     expect(workoutRunRecordOf({ ...scoredRunOf(4), ended: 'later' })).toBeNull();
     expect(workoutRunRecordOf({ ...scoredRunOf(4), inputs: { modeId: 'lydian' } })).toBeNull();
+  });
+});
+
+describe('correctedRunOf (W6)', () => {
+  // Twelve responses of four quarters, each all right but the first, which missed its last note: 47 of 48.
+  const runWithAMiss = () => scoredRunOf([3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], { id: 'run-a' });
+
+  it("takes the player's mark as the verdict, scores the response and the run by it, and keeps what listening heard", () => {
+    const corrected = correctedRunOf(runWithAMiss(), 2, 3, 'right');
+    const first = corrected.attempts[0];
+    expect(first.verdict?.notes[3].mark).toBe('right');
+    expect(first.verdict?.accuracy).toBe(1);
+    expect(first.heardMarks).toEqual(['right', 'right', 'right', 'missed']);
+    expect(corrected.accuracy).toBe(1);
+    expect(correctedNotesOf(first)).toEqual([3]);
+    expect(correctionsIn(corrected)).toBe(1);
+  });
+
+  it('puts a note back as heard - by null, or by its heard mark - and forgets the correction', () => {
+    const corrected = correctedRunOf(runWithAMiss(), 2, 3, 'right');
+    for (const back of [correctedRunOf(corrected, 2, 3, null), correctedRunOf(corrected, 2, 3, 'missed')]) {
+      expect(back).toEqual(runWithAMiss() as never);
+      expect(back.attempts[0].heardMarks).toBeUndefined();
+      expect(back.accuracy).toBe(47 / 48);
+    }
+  });
+
+  it('can take a pass away: a response marked down under the floor fails the step', () => {
+    const run = scoredRunOf(4);
+    expect(runPassesStep(run)).toBeTrue();
+    const marked = correctedRunOf(correctedRunOf(run, 3, 0, 'wrong'), 3, 1, 'late');
+    expect(marked.attempts[1].verdict?.accuracy).toBe(0.5);
+    expect(marked.accuracy).toBe(46 / 48);
+    expect(runPassesStep(marked)).toBeFalse();
+  });
+
+  it('keeps a note\'s timing as heard: a late correction still has its offset, a missed one none', () => {
+    const marked = correctedRunOf(scoredRunOf(4, { meanOffsetMs: 0 }), 2, 0, 'late');
+    expect(marked.attempts[0].verdict?.notes[0]).toEqual({ mark: 'late', offsetMs: 0, playedMidi: 64 });
+    expect(marked.meanOffsetMs).toBe(0);
+  });
+
+  it('corrects a response of a run that was not scored, and leaves the run unscored', () => {
+    const stopped = { ...runWithAMiss(), ended: 'stopped' as const, accuracy: null, meanOffsetMs: null };
+    const corrected = correctedRunOf(stopped, 2, 3, 'right');
+    expect(corrected.attempts[0].verdict?.accuracy).toBe(1);
+    expect(corrected.accuracy).toBeNull();
+  });
+
+  it('leaves a response with no verdict, or a note it does not have, as it was', () => {
+    const unheard = { ...scoredRunOf(4), attempts: scoredRunOf(4).attempts.map(attempt => ({ ...attempt, verdict: null, reason: 'Stopped before the bar ended.' })) };
+    expect(correctedRunOf(unheard, 2, 0, 'wrong').attempts).toEqual(unheard.attempts);
+    const run = scoredRunOf(4);
+    expect(correctedRunOf(run, 2, 9, 'wrong').attempts).toEqual(run.attempts);
   });
 });
