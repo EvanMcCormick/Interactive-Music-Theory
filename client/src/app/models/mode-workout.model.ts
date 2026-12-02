@@ -30,6 +30,23 @@ export interface ModeWorkoutData {
   compareWith: string;
   /** Four chords; each plays for four bars of an exercise. */
   loop: readonly LoopChord[];
+  /** Exercise 10, written by hand against `loop`. */
+  finale: WorkoutFinale;
+}
+
+/**
+ * A mode's written finale (design, Part 1): one bar per loop chord, each a line of groups split by `|`. A group is a
+ * note value and its scale degrees - `6: 1 2 3 5 4 3` is one beat of sextuplets. The values are `6` (sextuplets), `4`
+ * (sixteenths), `3` (triplet eighths), `2` (eighths), `1` (quarters) and `h` (halves); a group holds whole beats of
+ * its value, so `6:` takes six degrees or twelve and `h:` one. Degrees count from 1, the tonic, and run on through the
+ * octaves: 8 is the tonic an octave up, 0 the seventh below it. `finaleBarOf` reads a bar and refuses one that does
+ * not fill 4/4.
+ */
+export interface WorkoutFinale {
+  /** What the list calls it after "Finale: ". */
+  title: string;
+  /** Four bars, in loop order. */
+  bars: readonly string[];
 }
 
 export type WorkoutInstrument = 'guitar' | 'bass';

@@ -2,7 +2,7 @@ import { LoopChord, WorkoutInstrument } from '../models/mode-workout.model';
 import { ProgressionKey } from '../models/progression.model';
 import { MAX_TEMPO_BPM, MIN_TEMPO_BPM } from './beat-grid-edit';
 import { noteLabelOf } from './mode-characteristic';
-import { MODE_WORKOUTS } from './mode-workout.data';
+import { MODE_WORKOUTS, sameLoopChord } from './mode-workout.data';
 import { ChordExtent } from './progression-harmony';
 import { ProgressionKeyContext } from './progression-key-context';
 import { scaleNoteSpelling } from './progression-spelling';
@@ -107,11 +107,6 @@ export function loopOptionsOf(keys: ProgressionKeyContext, modeId: string, tonic
       name: chord.name
     }))
   );
-}
-
-/** Whether two loop chords are the same chord. */
-export function sameLoopChord(a: LoopChord, b: LoopChord): boolean {
-  return a.degree === b.degree && a.alter === b.alter && a.quality === b.quality && a.extent === b.extent;
 }
 
 /** The loop's chords as options, for its chips. A chord the options lack - none the page can make - shows its degree. */

@@ -2,7 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { HearIt, LoopChord, ModeWorkout, WorkoutExercise, WorkoutInputs, WorkoutInstrument, WorkoutScales } from '../models/mode-workout.model';
 import { hearIt, modeWorkout } from './mode-workout';
-import { modeWorkoutDataOf } from './mode-workout.data';
+import { modeWorkoutDataOf, sameLoopChord } from './mode-workout.data';
 import { MusicTheoryService } from './music-theory.service';
 import { ProgressionKeyContext } from './progression-key-context';
 import {
@@ -12,7 +12,6 @@ import {
   WorkoutPageState,
   loopChipsOf,
   loopOptionsOf,
-  sameLoopChord,
   tonicNamesOf,
   workoutModeOptionsOf,
   workoutTempoOf

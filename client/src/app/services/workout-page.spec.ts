@@ -1,11 +1,10 @@
-import { MODE_WORKOUTS } from './mode-workout.data';
+import { MODE_WORKOUTS, sameLoopChord } from './mode-workout.data';
 import { MusicTheoryService } from './music-theory.service';
 import { ProgressionKeyContext } from './progression-key-context';
 import {
   WORKOUT_TEMPO_RANGE,
   loopChipsOf,
   loopOptionsOf,
-  sameLoopChord,
   tonicNamesOf,
   workoutModeOptionsOf,
   workoutTempoOf
