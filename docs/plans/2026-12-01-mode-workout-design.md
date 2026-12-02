@@ -1,9 +1,9 @@
 # Mode Workout: design
 
-**Status:** W1 implemented, to [2026-12-01-mode-workout-w1.md](2026-12-01-mode-workout-w1.md), and on `main` since
-2026-12-01; W2 planned, to [2026-12-01-mode-workout-w2.md](2026-12-01-mode-workout-w2.md), with its corrections to Part
-2 listed there; W3-W5 designed, not planned. Agreed with the user on 2026-12-01 in a brainstorming session, section by
-section. What building W1 corrected is at the end of this document.
+**Status:** W1 and W2 implemented, to [2026-12-01-mode-workout-w1.md](2026-12-01-mode-workout-w1.md) and
+[2026-12-01-mode-workout-w2.md](2026-12-01-mode-workout-w2.md), and on `main` since 2026-12-01; W3-W5 designed, not
+planned. Agreed with the user on 2026-12-01 in a brainstorming session, section by section. What building W1 and W2
+corrected is at the end of this document.
 
 A practice page that teaches a mode by playing it with you. It is a call-and-response drill over a chord loop: the app
 plays one bar (MY TURN), you play it back three times over the same chord (YOUR TURN). There are ten exercises, each
@@ -123,6 +123,8 @@ Bass has its own range.
 through `progressionToScore`. The composer's player and Open in Composer take it with nothing extra.
 
 ## Part 2: The page and playback
+
+*Building W2 changed parts of this: see "What building W2 corrected" at the end.*
 
 **A new standalone page at `/workout`:**
 
@@ -291,3 +293,28 @@ written. Suite: **4,645 specs, 0 failures**, against a baseline of 4,484.
 **Hand check (plan Task 8): not performed.** The ear check of the 21 loops needs a listener; it is owed. Play each
 loop in A on the Progression page from `mode-workout.data.ts`. A loop that changes after W1 is on `main` bumps
 `MODE_WORKOUT_GENERATOR_VERSION`.
+
+## What building W2 corrected
+
+W2 landed on 2026-12-01 as ten code commits, test first, to the plan, and this record. The plan's code had been run
+before the plan was written, and the branch was checked line for line against it. Suite: **4,686 specs, 0 failures**,
+against W1's 4,645. The page is its own lazy chunk, `/workout`, about 45 kB.
+
+1. **The page draws one exercise at a time,** a 17-bar slice of the workout, **in its own alphaTab instance** - a
+   component-level `AlphaTabService`, the transcription review's pattern. There is no hidden player, shared or
+   otherwise; songwriting S2 can take the same pattern.
+2. **Labels are above the tab,** where alphaTab draws a beat's lyrics, not under it.
+3. **The neck is a new component, above the score,** not `FretboardComponent` under it: 17 bars run to four systems,
+   and the score scrolls in its own box so the neck stays in sight.
+4. **The metronome toggle is the count-in:** the lead-in bar of rest is the count. There is no separate count-in.
+5. **Only the exercise track is drawn.** The chords still sound - alphaTab builds its MIDI from every track - and the
+   turn frame names the chord: `MY TURN · B Maj`.
+
+Also settled while building: a loop holds the mode's own triads and sevenths (the user's choice); Open in Composer sends
+the exercise on screen (the user's choice); `playerFinished` fires on every pass while looping, so run-all ignores it
+then; the bass tuning table is written an octave above sounding and the workout shifts it down; section markers are
+hidden in the render, where they collide with the labels; Hear it plays both scales over the mode's tonic triad.
+
+**Hand check (plan Task 11): browser checks performed, listening not.** Colours, labels, frames, the neck, Space, stop,
+loop, run-all, bass Hear it, loop editing and Open in Composer were each checked in the browser. No one has listened:
+the chord level under the guitar and the metronome lead-in as a count-in are owed by ear, with the 21 loops from W1.
