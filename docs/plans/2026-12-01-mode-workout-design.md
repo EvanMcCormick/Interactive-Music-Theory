@@ -1,0 +1,250 @@
+# Mode Workout: design
+
+**Status:** designed, not planned. Agreed with the user on 2026-12-01 in a brainstorming session, section by section.
+
+A practice page that teaches a mode by playing it with you. It is a call-and-response drill over a chord loop: the app
+plays one bar (MY TURN), you play it back three times over the same chord (YOUR TURN). There are ten exercises, each
+built around the note that makes the mode sound the way it does, and the rhythm gets busier from one to the next while
+the tempo stays put. The tab shows each note's name and interval from the chord root. Listening is optional: the app
+can hear your answer, mark each note, and keep a history and a tempo ladder.
+
+The format was suggested by a YouTube Lydian workout (akorculuk, "Lydian Mode Guitar Workout · A Lydian · With Tab").
+Its call-and-response structure and interval labels are the idea taken. The exercises are our own: pattern families
+written from theory and generated for any mode, plus a hand-written finale for each.
+
+Built on what the app already has: the scale list in `MusicTheoryService`, chords as degrees and
+`progressionToScore` from the progression page, the composer's `ScoreDoc` and alphaTab player, the fretboard, the
+note-bounds overlay behind the scale highlight, and the Basic Pitch detector from transcription.
+
+## Decisions
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Scope of the first version | The whole workout, plus listening: generated exercises, call-and-response playback, interval labels and colours, "Hear it" against a familiar scale, and the app listening on YOUR TURN. |
+| 2 | Where the exercises come from | Pattern families generated for any mode, key and loop, **plus one hand-written finale per mode**. |
+| 3 | Which modes | The 7 diatonic modes, the 7 melodic minor modes and the 7 harmonic minor modes: 21. |
+| 4 | What chords the workout plays over | Each mode ships a four-chord loop, written with its finale. You can change any chord; exercises 1-9 re-fit, and the finale plays only over the shipped loop. |
+| 5 | Instruments | Guitar and bass, in the app's tunings. |
+| 6 | Where on the neck | The generator picks a position per exercise. |
+| 7 | How the app listens | Both: a live pitch tracker lights notes as you play, and Basic Pitch on the recorded bar gives the verdict. |
+| 8 | What is kept | Every run, with its marks, and a tempo ladder that opens a faster tempo when you pass an exercise. |
+
+## Part 1: The mode data and the generator
+
+**Each mode has a hand-written entry** in reference data (`mode-workouts.data.ts`, split by family if it nears the
+1000-line cap):
+
+```
+ModeWorkoutData {
+  modeId        // an existing scale id: 'lydian', 'lydianDominant', 'phrygianDominantMode', ...
+  compareWith   // the familiar scale it is heard against: 'ionian' for Lydian
+  loop          // four ChordSlots, as degrees (models/progression.model.ts)
+  finale        // one written bar per loop chord: scale degrees, octaves and rhythms
+}
+```
+
+- **The characteristic notes are derived, never typed:** the intervals the mode has and `compareWith` lacks. They
+  cannot drift from the interval arrays, which `CLAUDE.md` says are never edited.
+- **Ids:** the scale list has two near-duplicates, `phrygianDominant` (exotic) beside `phrygianDominantMode`, and
+  `melodicMinor` beside `melodicMinorMode1`. The workout uses the mode-family ids, so a mode's neighbours are its own
+  family.
+- **The loop** is chosen so the characteristic note sits on top of a chord that lacks it *and* inside a chord that
+  holds it, wherever the mode allows both. Lydian's is I - II - I - vii (in A: A - B - A - G♯m). The chord changes every
+  four bars, so each chord gets one call and its three answers.
+- **The finale** is written against the shipped loop only. Over an edited loop, a generated exercise at the finale's
+  rhythm level stands in for it, and the list says so.
+
+**The characteristic notes, derived:**
+
+| Family | Mode | Compared with | Characteristic note |
+|---|---|---|---|
+| Diatonic | Ionian | Lydian | ♮4 |
+| | Dorian | Aeolian | ♮6 |
+| | Phrygian | Aeolian | ♭2 |
+| | Lydian | Ionian | ♯4 |
+| | Mixolydian | Ionian | ♭7 |
+| | Aeolian | Dorian | ♭6 |
+| | Locrian | Phrygian | ♭5 |
+| Melodic minor | Melodic Minor | Dorian | ♮7 |
+| | Dorian ♭2 | Dorian | ♭2 |
+| | Lydian Augmented | Lydian | ♯5 |
+| | Lydian Dominant | Mixolydian | ♯4 |
+| | Mixolydian ♭6 | Mixolydian | ♭6 |
+| | Locrian ♮2 | Locrian | ♮2 |
+| | Super Locrian | Locrian | ♭4 (sounds as a major 3rd) |
+| Harmonic minor | Harmonic Minor | Aeolian | ♮7 |
+| | Locrian ♮6 | Locrian | ♮6 |
+| | Ionian Augmented | Ionian | ♯5 |
+| | Dorian ♯4 | Dorian | ♯4 |
+| | Phrygian Dominant | Phrygian | ♮3 |
+| | Lydian ♯2 | Lydian | ♯2 |
+| | Ultra Locrian | Super Locrian | 𝄫7 |
+
+Every mode differs from its comparison by exactly one note, which is why these comparisons were chosen. Super Locrian's
+and Ultra Locrian's notes are spelled by degree (♭4, 𝄫7), not by sound, so the spelling code has to carry those
+letters through.
+
+**A workout is derived from its inputs, never stored:** mode, tonic, loop, instrument and tuning, tempo, and
+`generatorVersion`. The same inputs give the same tab, exactly, so the history (Part 4) stores only those inputs. The
+generator is pure, named for what it returns (`modeWorkoutScore`, `exerciseLine`), with no Angular and no alphaTab.
+
+**Ten exercises of 16 bars each.** A count-in bar comes first. Each loop chord gets four bars: one call bar, then three
+response bars in which the exercise track rests and the chords keep playing. The rhythm level rises through the
+exercises (quarters, eighths, triplets, sixteenths, sextuplets in the finale) while the tempo stays where it is set.
+
+**The pattern families**, each a pure function from the mode data, a chord and a rhythm level to pitches:
+
+1. Step into the characteristic note and resolve it to its neighbouring chord tone.
+2. Descend through it from the 5th.
+3. The triad that holds it, played over the tonic chord.
+4. Triad pairs: that triad and its neighbour.
+5. An arpeggio with it on top: a sweep on guitar, a plain arpeggio on bass.
+6. Seventh arpeggios of the loop chords.
+7. The pentatonic plus the characteristic notes.
+8. A substitute pentatonic: one built on another degree that holds the characteristic note.
+9. An enclosure around it.
+10. The finale (hand-written).
+
+**A family that cannot be built in a mode is replaced, never forced.** The altered scale may have no pentatonic that
+holds its characteristic note. When that happens the next family takes the slot, and the list says why.
+
+**Fingering:** `pitch-on-strings` lists every string and fret for each pitch. A small dynamic-programming pass picks one
+position window per exercise (decision 6) that keeps stretch and shifts to a minimum. A sweep is held to one note per
+string. Bass has its own range and skips dense voicings.
+
+**The output is a `ScoreDoc` with two tracks:** the exercise, with its tuning so it engraves as tab, and the chords,
+through `progressionToScore`. The composer's player and Open in Composer take it with nothing extra.
+
+## Part 2: The page and playback
+
+**A new standalone page at `/workout`:**
+
+```
+┌ Mode [Lydian ▾]  Key [A ▾]  Guitar · Standard ▾  ♩=[100]   Hear it   Open in Composer ┐
+│ Loop:  [A] [B] [A] [G#m]   ✎                                                         │
+├ Exercises ─────────────┬──────────────────────────────────────────────────────────────┤
+│ 1 ♯4 and resolve  ✓100 │  ┌ MY TURN ─────┐  YOUR TURN    YOUR TURN    YOUR TURN        │
+│ 2 Down from 5     ✓90  │  │ T 4  6  7  4 │  𝄽           𝄽            𝄽               │
+│ 3 Triad over I    ·    │  │   E  D♯ E  …  │  • • • •     • • • •      • • • •          │
+│ …                      │  └──────────────┘                                           │
+│ 10 Finale              │  [fretboard: the mode in this exercise's window, the        │
+│                        │   sounding note lit]                                        │
+└────────────────────────┴──────────────────────────────────────────────────────────────┘
+```
+
+- **Hear it** comes first: over the tonic chord, it plays `compareWith` up and down, then the mode, marking the
+  characteristic note as it sounds. You hear the difference before you practise it.
+- **Playback** is the composer's alphaTab player, mounted hidden by this page: count-in, metronome, loop and a guitar
+  that sounds like one, without building them again. Space plays and pauses. Play one exercise, loop it, or run all
+  ten. Songwriting S2 designs the same hidden player and is not built yet; **whichever of the two lands first builds it
+  as a shared piece**, and the other uses it.
+- **The turn frame** is a rectangle over the current bar, from alphaTab's bounds lookup, the mechanism the caret and
+  the scale highlight already use: yellow and labelled MY TURN on a call bar, green and labelled YOUR TURN on a
+  response bar.
+- **Under each note,** the beat's `lyrics` carries its name and its interval from the chord root: `D♯ ♯4`.
+- **Note colours follow the app's scheme**, not a colour per interval: the chord root red, other chord tones blue,
+  other mode notes neutral, the characteristic note amber. It is marked ◆ over a chord that lacks it and ◇ where it is
+  a chord tone. The label gives the exact interval; the colour says chord tone or tension.
+  - The colours are set on alphaTab's per-note style, on the rendered model only, so `ScoreDoc` grows no colour field.
+  - **W2 opens by checking that alphaTab 1.8 colours a tab fret number.** If it does not, the colour is drawn as marks
+    over the note heads, as `scale-highlight.ts` draws its marks.
+- **Pick direction** (⊓ down, V up) is the beat's existing `pickStroke` effect. Guitar only.
+- **Changing the loop:** ✎ opens the progression palette's chord vocabulary (`chordVocabulary`). A changed loop
+  regenerates exercises 1-9, the finale's slot shows "written for the shipped loop" with a generated stand-in, and
+  Reset brings the shipped loop back.
+- **The fretboard** is the existing `FretboardComponent`, showing the mode in the exercise's position window and
+  lighting each note as it sounds, so the tab and the neck read together.
+- **Open in Composer** sends the workout as an ordinary, editable composition.
+
+## Part 3: Listening
+
+**Your choice to turn on.** A **Listen** button asks for the microphone, with echo cancellation, noise suppression and
+automatic gain off, because they mangle a guitar's sound. If you refuse or have no mic, listening stays off and the
+workout plays as before.
+
+**Set-up, once per device:**
+- **Headphones are asked for.** The chord track plays through YOUR TURN, and through speakers it would reach the mic.
+- **Calibration:** play one note along with 8 clicks. The median offset is the round-trip delay; a few seconds of
+  silence set the noise floor. Both are stored per device. If calibration still hears the chord track, it says so and
+  suggests headphones.
+
+**The live tracker is for feel only:**
+- YIN in an `AudioWorklet`, 2048-sample windows: long enough for a bass's low E (41 Hz, two cycles in about 42 ms),
+  with an energy-based onset detector. It emits `{ midi, time }` events.
+- During YOUR TURN the call bar's notes light again one by one as you play the expected next note: green for a hit, red
+  for a wrong pitch.
+- It never decides a score.
+
+**The per-bar verdict decides the score:**
+- Each YOUR TURN bar is recorded with a beat of margin either side and sent to the existing Basic Pitch worker
+  (`WorkerDetector`) as the bar ends. Always in the browser, never the server: a round trip per bar is too slow.
+- The detected notes are aligned against the call by a sequence alignment that matches pitch and costs timing.
+- Each expected note is **right** (pitch right, onset within 35% of the gap to the next note), **early** or **late**
+  (pitch right, outside that window), **wrong pitch**, or **missed**. Extra notes are counted apart.
+- Each response bar gets a row of dots under it, one per expected note; the verdict replaces the live marks.
+- **Bar accuracy** is the share of notes right. Timing is reported separately.
+
+**When things fail:**
+- No detector worker (no WebGL, say): live lighting only, and the verdict reads "unavailable", never a score.
+- A verdict slower than a bar: verdicts queue and arrive late, but always land on their own attempt.
+- **To measure while building:** Basic Pitch on a 3.6-second clip has to finish within a bar, 2.4 s at 100 BPM. If it
+  does not, that is recorded, and verdicts trail by more than a bar.
+
+## Part 4: Progress and the tempo ladder
+
+**Every run is kept,** in a new IndexedDB store, `workout-runs`, through `indexed-db.ts`, its database name behind an
+injection token so specs never touch the real one:
+
+```
+WorkoutRun { id, startedAt, inputs: { modeId, tonic, loop, instrument, tuning, tempo, generatorVersion },
+             exercise, listened, attempts: [{ bar, chordIndex, marks[], accuracy, meanOffsetMs }],
+             accuracy | null }
+```
+
+- **A run without listening is kept as "practised"**, with no score. It counts as time spent and never moves the ladder.
+- **Progress is per mode, exercise and instrument, not per key.** A key is a transposition; each run records its key.
+
+**The tempo ladder:**
+- Steps of 10 BPM from 60.
+- **A step is passed** when the whole exercise scores 90% or better with no bar under 75%. The next step opens and
+  becomes that exercise's default tempo.
+- **Any tempo can still be typed.** A run off the ladder is scored and kept, but does not move you up.
+- **No exercise is ever locked.** All ten can always be played.
+
+**What you see:**
+- The exercise list shows each exercise's highest passed step (`✓100`).
+- **History** for an exercise lists its runs with tempo, accuracy and timing, and a small accuracy trend. Opening a run
+  rebuilds its tab from the stored inputs and puts that attempt's marks back. If the generator has changed since, it
+  shows the numbers only.
+- **Clear history**, for one exercise or all, asks first and says it cannot be undone.
+
+**When the generator changes,** old runs keep their version, and ladder steps carry over: a step is only a tempo.
+
+## Part 5: Build order and testing
+
+History and the ladder need scores, and scores come from listening, so listening comes before them.
+
+| | Milestone | Ships |
+|---|---|---|
+| W1 | **Generator** | The 21 modes' data with `compareWith` and loops; characteristic notes derived; the nine families; fingering for guitar and bass; the workout as a `ScoreDoc`. Pure, no page. |
+| W2 | **The page** | Opens with the alphaTab colour check. Rendering and playback (and the shared hidden player, if songwriting S2 has not built it), turn frames, labels, colours, Hear it, the fretboard, loop editing, Open in Composer. Exercise 10 is generated until W3. |
+| W3 | **Finales** | 21 hand-written finales, each checked by ear. |
+| W4 | **Listening** | Mic and calibration, the YIN worklet, the per-bar Basic Pitch verdict, the marks. |
+| W5 | **History and ladder** | `workout-runs`, the ladder rules, the History view, Clear history. |
+
+**Testing** (Jasmine, beside each module; nothing on DOM structure or styling):
+- **The generator,** for every mode × family × loop chord, on guitar and on bass:
+  - every note is in the mode, unless the family declares it an approach tone;
+  - every family that promises the characteristic note contains it;
+  - every fret is in range, and a position window spans no more than 4 frets;
+  - a sweep has one note per string;
+  - each bar sums to its meter;
+  - the same inputs give a deep-equal score.
+- **The characteristic-note table above,** asserted against hand-written answers, including the ♭4 and 𝄫7 spellings.
+- **Alignment and verdict:** pure specs on made-up detections, plus recorded guitar and bass takes as fixtures, after
+  `harmonic-eval/real-detections.fixture.ts`.
+- **The YIN core** as a pure function, on generated tones, plucked as well as sine, down to 41 Hz.
+- **The ladder rules,** pure.
+- **Hand checks:** an ear check of every loop and finale; listening with a real guitar and bass on headphones;
+  calibration on two devices; the Basic Pitch speed check from Part 3. A check that cannot be performed (the built-in
+  browser pane may have no microphone) is recorded as not performed, never as passed.
