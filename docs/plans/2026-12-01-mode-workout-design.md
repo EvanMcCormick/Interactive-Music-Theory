@@ -2,9 +2,10 @@
 
 **Status:** W1, W2 and W3 implemented, to [2026-12-01-mode-workout-w1.md](2026-12-01-mode-workout-w1.md),
 [2026-12-01-mode-workout-w2.md](2026-12-01-mode-workout-w2.md) and
-[2026-12-01-mode-workout-w3.md](2026-12-01-mode-workout-w3.md), and on `main` since 2026-12-01; W4-W5 designed, not
+[2026-12-01-mode-workout-w3.md](2026-12-01-mode-workout-w3.md), and on `main` since 2026-12-01. W4 planned, to
+[2026-12-01-mode-workout-w4.md](2026-12-01-mode-workout-w4.md), with the video's stage folded in; W5 designed, not
 planned. Agreed with the user on 2026-12-01 in a brainstorming session, section by section. What building W1-W3
-corrected is at the end of this document.
+corrected and what planning W4 changed are at the end of this document.
 
 A practice page that teaches a mode by playing it with you. It is a call-and-response drill over a chord loop: the app
 plays one bar (MY TURN), you play it back three times over the same chord (YOUR TURN). There are ten exercises, each
@@ -345,3 +346,42 @@ plan's Task 6 table, the user's verdict was "lgtm"; no line was rewritten. The b
 performed too - the finale's title, its mixed values and ◆ landing, the stand-in over an edited loop, Reset loop, and
 bass. The 21 loops from W1 and W2's listen-through (chord level, the metronome lead-in as count-in) were offered in the
 same pass but not reported on separately, so they stay recorded as owed.
+
+## What planning W4 changed
+
+W4 was planned on 2026-12-01 with its code run first: fourteen tasks, test first, each committed in a worktree, then
+the page driven in the browser with a synthesized stand-in mic. No real microphone has been used yet.
+
+**The stage (the user's decision, 2026-12-01).** Asked about the video's interface, the user chose to fold it into W4
+and to build the video's stage: one big bar at a time, drawn by the app, with a header strip (exercise n/10 and title,
+chord, next chord, BPM), MY TURN or YOUR TURN with a 1-2-3 attempt counter, a large chord letter, a NEXT preview and a
+ten-exercise progress strip. alphaTab still plays the sound, from a score kept offstage; **Stage | Tab** switches to
+the full tab, and Open in Composer still sends the whole exercise. The listening marks (Part 3) are drawn on the
+stage: a row of dots under each response's notes and a graded circle per attempt.
+
+**Corrections to Part 3:**
+1. **YIN runs in a Web Worker, not the `AudioWorklet`.** Angular's build cannot bundle a worklet module, so the worklet
+   is a few lines of inline JavaScript that only captures, and hands timed blocks to the listening worker over a
+   `MessagePort`.
+2. **The tracker works at 22,050 Hz.** 2,048 samples at 48 kHz (43 ms) cannot hold two periods of 41 Hz; at 22,050 Hz
+   they are 93 ms and reach 38 Hz. It is Basic Pitch's rate too, so the worker keeps one resampled stream - through a
+   streaming windowed-sinc filter, since an `OfflineAudioContext` aliases - for both.
+3. **Calibration's answers are timed by Basic Pitch,** not the live tracker, whose onsets trail by up to about 46 ms;
+   the verdicts come from Basic Pitch, so any lean in its onsets is measured out. Calibration plays as five bars at
+   90 BPM through the workout's own player: quiet, the loop's chord (bleed), eight clicks, room.
+4. **Every played note belongs to exactly one bar.** The beat of margin either side of a slice overlaps the next
+   response; the line between two responses falls halfway from one's last note to the next's first, and half a beat
+   out beside a call.
+5. **A bar stopped part way is "unavailable",** never scored or missed - not only when the detector is missing.
+6. **Live marks forgive the tracker:** a ringing note, a note caught from a neighbour in the call, and a skipped note
+   in a fast run change nothing or catch up; only a pitch the call does not hold is red.
+
+**Measured (Part 3's speed check, on the stand-in):** Basic Pitch took about 30-170 ms a bar on WebGL against 2.4 s a
+bar at 100 BPM; 845 ms for the first, model load included. Injected mistakes in exercise 1 came back exactly; the
+finale played as written scored 87-100% a bar, every loss a ringing semitone neighbour on a synthetic tone. Nothing is
+tuned until real guitar and bass takes are frozen as fixtures (plan Task 16). The real-mic hand checks (plan Task 17)
+are owed.
+
+**Open:** when playback stops or a run ends the stage returns to READY, and the marks of what was just played leave the
+screen until those bars play again. Whether it should hold the last bar or offer a review is the user's to decide
+(plan Task 15).
