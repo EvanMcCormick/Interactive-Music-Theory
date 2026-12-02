@@ -1,8 +1,9 @@
 # Mode Workout: design
 
-**Status:** W1 and W2 implemented, to [2026-12-01-mode-workout-w1.md](2026-12-01-mode-workout-w1.md) and
-[2026-12-01-mode-workout-w2.md](2026-12-01-mode-workout-w2.md), and on `main` since 2026-12-01; W3 planned, to
-[2026-12-01-mode-workout-w3.md](2026-12-01-mode-workout-w3.md); W4-W5 designed, not planned. Agreed with the user on 2026-12-01 in a brainstorming session, section by section. What building W1 and W2
+**Status:** W1, W2 and W3 implemented, to [2026-12-01-mode-workout-w1.md](2026-12-01-mode-workout-w1.md),
+[2026-12-01-mode-workout-w2.md](2026-12-01-mode-workout-w2.md) and
+[2026-12-01-mode-workout-w3.md](2026-12-01-mode-workout-w3.md), and on `main` since 2026-12-01; W4-W5 designed, not
+planned. Agreed with the user on 2026-12-01 in a brainstorming session, section by section. What building W1-W3
 corrected is at the end of this document.
 
 A practice page that teaches a mode by playing it with you. It is a call-and-response drill over a chord loop: the app
@@ -318,3 +319,28 @@ hidden in the render, where they collide with the labels; Hear it plays both sca
 **Hand check (plan Task 11): browser checks performed, listening not.** Colours, labels, frames, the neck, Space, stop,
 loop, run-all, bass Hear it, loop editing and Open in Composer were each checked in the browser. No one has listened:
 the chord level under the guitar and the metronome lead-in as a count-in are owed by ear, with the 21 loops from W1.
+
+## What building W3 corrected
+
+W3 landed on 2026-12-01 as four code commits, test first, to the plan, and this record. Every task had been run from a
+clean tree before the plan was written, and the branch matched that run file for file. Suite: **4,782 specs, 0
+failures**, against W2's 4,686. The `/workout` chunk is about 52 kB.
+
+1. **Octaves are written into the degrees,** not beside them: 8 is the tonic an octave up, 0 the seventh below. The
+   generator places a finale in the instrument's register - the octave whose average pitch is nearest the centre, then
+   one down, then one up - so no finale carries an octave of its own, and one line serves every key on guitar and bass.
+2. **An exercise's kind is `ExerciseKind`,** the nine families plus `'finale'`, rather than a tenth family: the
+   families each build a cell, and a finale has none.
+3. **Every note carries its own value** (`NoteValue`). A generated bar spells its rhythm level out note by note; a
+   finale bar mixes sextuplets, eighths and a held quarter or half.
+
+Also settled while building: finale bars are runs with landings, 12-18 notes, and draw on the workout's own ideas (the
+user's choices); each is written as a line such as `6: 1 2 3 5 4 3 | 6: 5 6 7 8 7 6 | 2: 5 3 | 1: 4`, read strictly
+by `finaleBarOf`; a spec holds every finale to 4/4, the characteristic note in every bar, landings on a chord tone or
+the note itself, and a nine-step span; over an edited loop triad pairs in sextuplets stand in, and the list says the
+finale is written for the shipped loop; `sameLoopChord` moved into the data module; the generator version is 2.
+
+**Hand check (plan Task 6): not performed.** No finale has been heard. The browser checks in plan Task 5 were each
+performed - the finale's title, its mixed values and ◆ landing, the stand-in over an edited loop, Reset loop, and bass -
+but all 21 finales are owed an ear check, with the 21 loops from W1 and W2's listen-through. The plan's Task 6 table is
+the checklist.
