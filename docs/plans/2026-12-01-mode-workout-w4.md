@@ -3130,8 +3130,8 @@ function errorMessageOf(error: unknown): string {
 }
 ```
 
-**Step 4: Run it to see it pass** - 8 specs. Then `cd client; npx ng build`: no errors, and the output lists a new lazy
-chunk of about 6 kB - the listening worker (`new Worker(new URL('../../workers/listen.worker', import.meta.url))`).
+**Step 4: Run it to see it pass** - 8 specs. The worker is not in the build yet: nothing imports the listener until
+the page does, in Task 14, and that task checks the worker's chunk.
 
 **Step 5: Commit**
 
@@ -4828,7 +4828,9 @@ index 426748f..765df50 100644
 +}
 ```
 
-**Step 4: Run them to see them pass** - 19 specs. Then type-check the app and the specs: no output.
+**Step 4: Run them to see them pass** - 19 specs. Then type-check the app and the specs: no output. Then
+`cd client; npx ng build`: no errors, and a new lazy chunk of about 6 kB - the listening worker, which the page now
+reaches through the listener (`new Worker(new URL('../../workers/listen.worker', import.meta.url))`).
 
 **Step 5: Commit**
 

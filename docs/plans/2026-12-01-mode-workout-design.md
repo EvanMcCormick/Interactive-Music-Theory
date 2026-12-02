@@ -2,10 +2,11 @@
 
 **Status:** W1, W2 and W3 implemented, to [2026-12-01-mode-workout-w1.md](2026-12-01-mode-workout-w1.md),
 [2026-12-01-mode-workout-w2.md](2026-12-01-mode-workout-w2.md) and
-[2026-12-01-mode-workout-w3.md](2026-12-01-mode-workout-w3.md), and on `main` since 2026-12-01. W4 planned, to
-[2026-12-01-mode-workout-w4.md](2026-12-01-mode-workout-w4.md), with the video's stage folded in; W5 designed, not
-planned. Agreed with the user on 2026-12-01 in a brainstorming session, section by section. What building W1-W3
-corrected and what planning W4 changed are at the end of this document.
+[2026-12-01-mode-workout-w3.md](2026-12-01-mode-workout-w3.md), and on `main` since 2026-12-01. W4 - the video's
+stage and listening - implemented to [2026-12-01-mode-workout-w4.md](2026-12-01-mode-workout-w4.md) and on `main` since
+2026-12-01, with its real-take fixtures and real-microphone checks still owed by hand. W5 designed, not planned. Agreed
+with the user on 2026-12-01 in a brainstorming session, section by section. What building W1-W4 corrected and what
+planning W4 changed are at the end of this document.
 
 A practice page that teaches a mode by playing it with you. It is a call-and-response drill over a chord loop: the app
 plays one bar (MY TURN), you play it back three times over the same chord (YOUR TURN). There are ten exercises, each
@@ -386,3 +387,35 @@ are owed.
 back to its lead-in when the player stopped - alphaTab puts itself back at the start - taking the marks of what was
 just played off screen. It now keeps the last bar past the lead-in that played, with its dots, circles and verdict
 line, until Play is pressed again or the exercise or tempo changes.
+
+## What building W4 corrected
+
+W4 landed on 2026-12-01 as fourteen code commits, test first, to the plan, one fix found while verifying it, and this
+record. The user asked for it to be run to the end overnight and for decisions to be made as needed; the two below
+were made that way. Every task's spec failed first and then passed with the plan's counts, and the branch matched the
+proven run file for file before the fix. Suite: **4,884 specs, 0 failures**, against W3's 4,782. The `/workout` chunk
+is about 94 kB (52 kB after W3); the listening worker is its own 6 kB chunk.
+
+1. **The verdict line spoke of the wrong attempt on a second pass.** It took the highest-numbered attempt with a
+   verdict, so stopping part way through attempt 1 showed attempt 3's result from the run before. It now speaks of the
+   attempt on screen once its verdict lands, else the one before it, never a later one; over a call, the latest of
+   its three. Found by plan Task 15's check 6; fixed test first (`fix: Speak of the attempt on screen...`). Each
+   attempt's circle still shows its latest verdict, which for attempts not yet played again is the pass before's, until
+   its bar begins and the circle turns pending.
+2. **The listening worker is not in the build until the page reaches the listener** (Task 14), not at Task 12 as the
+   plan first said; the plan's Task 12 and 14 now say so.
+
+**Plan Task 15 (verification), performed 2026-12-01 in the browser pane with the plan's synthesized stand-in mic:** the
+stage opened as described; the playhead ran and lit the sounding note; Tab and Stage switched; the finale's two
+sextuplet brackets stood clear of the pick strokes. Calibration measured 97 ms (80 ms injected). Exercise 1 at 100 BPM
+with the plan's three mistakes came back exactly - wrong, missed, late by 303 ms - and nothing else; verdicts took 38-89
+ms on WebGL. At the run's end the stage held its last bar with its marks; stopped part way, it held that bar with "no
+verdict - Stopped before the bar ended." (after the fix above), and Play went back to the lead-in.
+
+**Owed by hand - not performed, never passed:**
+- **Plan Task 16, real takes as fixtures:** recording the user's guitar and bass, freezing Basic Pitch's detections and
+  speccing the verdicts against them. Nothing in `verdict.ts` or the live marks has been tuned; the only takes so far
+  are synthetic.
+- **Plan Task 17, the hand checks:** a real guitar on headphones, a real bass, bleed on speakers, two devices, the mic
+  refused, the speed on the user's machine, and the stage read at playing distance. No real microphone has been used.
+- From W1-W2, still: the 21 loops' ear check and the page listen-through.
