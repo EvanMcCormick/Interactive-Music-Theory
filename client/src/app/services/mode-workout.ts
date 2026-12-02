@@ -13,6 +13,7 @@ import {
   createRestBeat
 } from '../models/composer.model';
 import {
+  HearIt,
   LoopChord,
   ModeWorkout,
   RhythmLevel,
@@ -99,6 +100,18 @@ export const FAMILY_NAMES: Readonly<Record<WorkoutFamily, string>> = {
 /** What stands in for exercise 10 until the mode's written finale lands (W3). */
 const FINALE_STAND_IN: WorkoutFamily = 'triadPairs';
 
+/** The chord Hear it plays under: the mode's own tonic triad. */
+const TONIC_TRIAD: LoopChord = { degree: 0, alter: 0, quality: null, extent: 3 };
+
+/** Hear it's rhythm: an octave up or down is eight notes, so eighths fill a bar. */
+const HEAR_IT_RHYTHM: RhythmLevel = 'eighth';
+
+/** A scale's steps in one octave. */
+const STEPS_PER_OCTAVE = 7;
+
+/** Marks before a characteristic note's label (design, Part 2): over a chord that lacks it, or inside one that holds it. */
+const CHARACTERISTIC_MARKS = { over: '◆ ', inside: '◇ ' } as const;
+
 /** Everything the exercises share: the mode, the key, the loop, the characteristic note. */
 interface WorkoutContext {
   inputs: WorkoutInputs;
@@ -116,6 +129,13 @@ interface LoopContext {
   /** Relative to the tonic, 0-11. */
   pitchClasses: number[];
   root: SpelledNote;
+}
+
+/** One section of the score: a lead-in bar carrying the marker, then `bars`, as many as the loop's chord bars. */
+interface ScoreSection {
+  marker: string;
+  title: string;
+  bars: BarDoc[];
 }
 
 /** An exercise's notes before they are written: MIDI per call bar, and where each is fingered. */
@@ -170,11 +190,52 @@ export function modeWorkout(inputs: WorkoutInputs, scales: WorkoutScales): ModeW
     exerciseBars.push(exerciseBarsOf(calls, rhythm));
   }
 
+  const sections = exercises.map((exercise, index) => ({ marker: `${exercise.number}`, title: exercise.title, bars: exerciseBars[index] }));
   return {
-    score: scoreOf(context, exercises, exerciseBars),
+    score: scoreOf(context, `${scales.modeName} workout`, sections),
     exercises,
     characteristic: { interval: context.characteristic, label: context.characteristicLabel }
   };
+}
+
+/**
+ * Hear it for a mode, key and instrument (`HearIt`): the comparison scale up and down, then the mode, over the tonic
+ * triad. The loop in `inputs` is not used. Throws as `modeWorkout` does, and when no octave of the two scales can be
+ * fingered on the tuning.
+ */
+export function hearIt(inputs: WorkoutInputs, scales: WorkoutScales): HearIt {
+  const context = workoutContextOf({ ...inputs, loop: [TONIC_TRIAD] }, scales);
+  const tonicStep = homeStepOf(inputs, scales.mode, 0);
+  const halves = [
+    { scales: { ...scales, mode: scales.compareWith }, name: scales.compareWithName },
+    { scales, name: scales.modeName }
+  ];
+  const up = Array.from({ length: STEPS_PER_OCTAVE + 1 }, (_, index) => tonicStep + index);
+  const down = [...up].reverse();
+
+  for (const offset of OCTAVE_OFFSETS) {
+    const steps = [up, down].map(ladder => ladder.map(step => step + STEPS_PER_OCTAVE * offset));
+    const bars = halves.flatMap(half => steps.map(ladder => ladder.map(step => midiOf(inputs.tonic, half.scales.mode, step))));
+    const fingering = exerciseFingeringOf(inputs.tuning, bars, false);
+    if (!fingering) continue;
+
+    const calls = halves.flatMap((half, index) => {
+      const halfContext: WorkoutContext = { ...context, scales: half.scales, chords: [context.chords[0], context.chords[0]] };
+      return callNotesOf(halfContext, { bars: bars.slice(index * 2, index * 2 + 2), fingering: fingering.slice(index * 2, index * 2 + 2) }, false);
+    });
+    const section: ScoreSection = {
+      marker: 'Hear it',
+      title: `${scales.compareWithName}, then ${scales.modeName}`,
+      bars: calls.map(call => callBarOf(call, HEAR_IT_RHYTHM))
+    };
+    return {
+      score: scoreOf(context, `Hear it: ${scales.modeName}`, [section]),
+      calls,
+      windows: fingering.map(bar => bar.window),
+      labels: halves.flatMap(half => [`${half.name}, up`, `${half.name}, down`])
+    };
+  }
+  throw new Error(`${scales.compareWithName} and ${scales.modeName} cannot be fingered in one position on this tuning`);
 }
 
 function workoutContextOf(inputs: WorkoutInputs, scales: WorkoutScales): WorkoutContext {
@@ -357,10 +418,19 @@ function workoutBarsOf(leadInBar: number): WorkoutBar[] {
 
 /** The exercise track's 16 bars after the lead-in. Clef and key signature are filled in by `scoreOf`. */
 function exerciseBarsOf(calls: readonly WorkoutNote[][], rhythm: RhythmLevel): BarDoc[] {
-  const { duration, tuplet } = barRhythmOf(rhythm);
   const bars: BarDoc[] = [];
   for (const call of calls) {
-    const beats: BeatDoc[] = call.map(note => ({
+    bars.push(callBarOf(call, rhythm));
+    for (let response = 1; response < BARS_PER_CHORD; response++) bars.push(restBarOf());
+  }
+  return bars;
+}
+
+/** One bar of notes as tab, each with its label under it - `◆ D♯ ♯4` - and its pick stroke. */
+function callBarOf(call: readonly WorkoutNote[], rhythm: RhythmLevel): BarDoc {
+  const { duration, tuplet } = barRhythmOf(rhythm);
+  return barOf(
+    call.map(note => ({
       duration,
       dots: 0,
       tuplet: tuplet ? { ...tuplet } : null,
@@ -375,17 +445,15 @@ function exerciseBarsOf(calls: readonly WorkoutNote[][], rhythm: RhythmLevel): B
       ],
       // Stated on every beat: a null dynamic engraves forte (see `BeatDoc.dynamics`).
       dynamics: 'mf',
-      lyrics: `${note.name} ${note.interval}`,
+      lyrics: `${note.characteristic ? CHARACTERISTIC_MARKS[note.characteristic] : ''}${note.name} ${note.interval}`,
       text: null,
       effects: { ...createDefaultBeatEffects(), pickStroke: note.pick }
-    }));
-    bars.push(barOf(beats));
-    for (let response = 1; response < BARS_PER_CHORD; response++) bars.push(restBarOf());
-  }
-  return bars;
+    }))
+  );
 }
 
-function scoreOf(context: WorkoutContext, exercises: readonly WorkoutExercise[], exerciseBars: readonly BarDoc[][]): ScoreDoc {
+/** The score: per section a lead-in bar and its bars on the exercise track, over the loop on the chords track. */
+function scoreOf(context: WorkoutContext, title: string, sections: readonly ScoreSection[]): ScoreDoc {
   const { inputs, scales } = context;
   const projection = progressionToScore(loopProgressionOf(context), PROGRESSION_FINEST_DIVISION, scales.mode).doc;
   const chordTrack = projection.tracks[0];
@@ -396,17 +464,17 @@ function scoreOf(context: WorkoutContext, exercises: readonly WorkoutExercise[],
   const exerciseStaffBars: BarDoc[] = [];
   const chordStaffBars: BarDoc[] = [];
   const masterBars: MasterBarDoc[] = [];
-  exercises.forEach((exercise, index) => {
-    exerciseStaffBars.push(restBarOf(), ...exerciseBars[index]);
+  for (const section of sections) {
+    exerciseStaffBars.push(restBarOf(), ...section.bars);
     chordStaffBars.push(restBarOf(), ...structuredClone(chordStaff.bars));
-    for (let bar = 0; bar < EXERCISE_BARS; bar++) {
+    for (let bar = 0; bar <= section.bars.length; bar++) {
       masterBars.push({
         ...createDefaultMasterBar(),
         timeSignature: masterBars.length === 0 ? { ...FOUR_FOUR } : null,
-        section: bar === 0 ? { marker: `${exercise.number}`, text: exercise.title } : null
+        section: bar === 0 ? { marker: section.marker, text: section.title } : null
       });
     }
-  });
+  }
 
   const exerciseStaff: StaffDoc = {
     tuning: [...inputs.tuning],
@@ -446,7 +514,7 @@ function scoreOf(context: WorkoutContext, exercises: readonly WorkoutExercise[],
   };
 
   return {
-    title: `${scales.modeName} workout`,
+    title,
     subTitle: '',
     artist: '',
     album: '',

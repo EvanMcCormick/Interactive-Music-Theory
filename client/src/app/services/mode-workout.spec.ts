@@ -1,6 +1,6 @@
 import { BeatDoc } from '../models/composer.model';
 import { ModeWorkout, WorkoutInstrument } from '../models/mode-workout.model';
-import { modeWorkout } from './mode-workout';
+import { hearIt, modeWorkout } from './mode-workout';
 import { MODE_WORKOUTS } from './mode-workout.data';
 import { workoutInputsOf, workoutScalesOf } from './mode-workout.spec-helper';
 import { CHARACTERISTIC_FAMILIES } from './workout-families';
@@ -43,6 +43,14 @@ describe('modeWorkout', () => {
       expect(call.map(note => note.interval)).toEqual(['3', '2', '3', '5']);
       expect(call[0].characteristic).toBe('inside');
       expect(call[0].role).toBe('chordTone');
+    });
+
+    it('marks the characteristic note under the tab: ◆ over a chord that lacks it, ◇ inside one that holds it', () => {
+      const lyricsAt = (chordIndex: number): (string | null)[] =>
+        workout.score.tracks[0].staves[0].bars[first.bars[chordIndex * 4].barIndex].voices[0].beats.map(beat => beat.lyrics);
+      expect(lyricsAt(0)[0]).toBe('◆ D♯ ♯4');
+      expect(lyricsAt(1)[0]).toBe('◇ D♯ 3');
+      expect(lyricsAt(1)[1]).toBe('C♯ 2');
     });
 
     it('spells G♯ minor\'s notes from its root', () => {
@@ -122,7 +130,7 @@ describe('modeWorkout', () => {
     it('writes each call note as tab, with its name and interval under it and its pick stroke', () => {
       const exercise = workout.exercises[0];
       const beats = beatsOf(exercise.bars[0].barIndex);
-      expect(beats.map(beat => beat.lyrics)).toEqual(['D♯ ♯4', 'C♯ 3', 'D♯ ♯4', 'E 5']);
+      expect(beats.map(beat => beat.lyrics)).toEqual(['◆ D♯ ♯4', 'C♯ 3', '◆ D♯ ♯4', 'E 5']);
       expect(beats.map(beat => beat.notes[0].pitch)).toEqual(
         exercise.calls[0].map(note => ({ kind: 'fretted', string: note.string, fret: note.fret }))
       );
@@ -225,6 +233,64 @@ describe('modeWorkout', () => {
           }
         }
       });
+    }
+  });
+});
+
+describe('hearIt', () => {
+  const A = 9;
+
+  describe('A Lydian on guitar', () => {
+    const heard = hearIt(workoutInputsOf('lydian', A, 'guitar'), workoutScalesOf('lydian', A));
+    const exercise = heard.score.tracks[0].staves[0].bars;
+
+    it('plays Ionian up and down, then Lydian, from the A nearest the guitar centre', () => {
+      expect(heard.labels).toEqual(['Ionian (Major), up', 'Ionian (Major), down', 'Lydian, up', 'Lydian, down']);
+      expect(heard.calls.map(call => call.map(note => note.midi))).toEqual([
+        [57, 59, 61, 62, 64, 66, 68, 69],
+        [69, 68, 66, 64, 62, 61, 59, 57],
+        [57, 59, 61, 63, 64, 66, 68, 69],
+        [69, 68, 66, 64, 63, 61, 59, 57]
+      ]);
+    });
+
+    it('marks only the Lydian ♯4, and names the D it replaces', () => {
+      expect(heard.calls[0][3].name).toBe('D');
+      expect(heard.calls[0][3].interval).toBe('4');
+      expect(heard.calls[0].every(note => note.characteristic === null)).toBeTrue();
+      expect(heard.calls[2][3].characteristic).toBe('over');
+      expect(exercise[3].voices[0].beats[3].lyrics).toBe('◆ D♯ ♯4');
+    });
+
+    it('scores a lead-in and four bars of eighths over the tonic triad', () => {
+      expect(heard.score.title).toBe('Hear it: Lydian');
+      expect(heard.score.masterBars.length).toBe(5);
+      expect(heard.score.masterBars[0].section).toEqual({ marker: 'Hear it', text: 'Ionian (Major), then Lydian' });
+      expect(exercise[0].voices[0].beats.every(beat => beat.isRest)).toBeTrue();
+      expect(exercise.slice(1).every(bar => bar.voices[0].beats.length === 8)).toBeTrue();
+      const chords = heard.score.tracks[1].staves[0].bars;
+      expect(chords.length).toBe(5);
+      expect(chords[0].voices[0].beats.every(beat => beat.isRest)).toBeTrue();
+      expect(chords.slice(1).every(bar => bar.voices[0].beats.some(beat => !beat.isRest))).toBeTrue();
+    });
+  });
+
+  it('fingers both scales in every mode, key and instrument', () => {
+    for (const entry of MODE_WORKOUTS) {
+      for (let tonic = 0; tonic < 12; tonic++) {
+        for (const instrument of ['guitar', 'bass'] as const) {
+          const where = `${entry.modeId} on ${tonic}, ${instrument}`;
+          const heard = hearIt(workoutInputsOf(entry.modeId, tonic, instrument), workoutScalesOf(entry.modeId, tonic));
+          expect(heard.calls.length).withContext(where).toBe(4);
+          heard.calls.forEach((call, index) => {
+            for (const note of call) {
+              expect(note.fret).withContext(where).toBeGreaterThanOrEqual(heard.windows[index]);
+              expect(note.fret).withContext(where).toBeLessThanOrEqual(heard.windows[index] + WINDOW_SPAN);
+            }
+          });
+          expect(heard.calls.slice(2).flat().some(note => note.characteristic !== null)).withContext(where).toBeTrue();
+        }
+      }
     }
   });
 });

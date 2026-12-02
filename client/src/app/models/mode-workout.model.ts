@@ -141,3 +141,18 @@ export interface ModeWorkout {
   /** The mode's characteristic note: its interval from the tonic, and its degree label (`'♯4'`). */
   characteristic: { interval: number; label: string };
 }
+
+/**
+ * Hear it (design, Part 2): over the mode's tonic triad, the comparison scale up and down, then the mode up and down,
+ * one octave in eighths from the tonic nearest the instrument's centre - so the characteristic note is heard as the one
+ * that changed. A lead-in bar, then four bars, scored like an exercise.
+ */
+export interface HearIt {
+  score: ScoreDoc;
+  /** One list of notes per bar after the lead-in, as an exercise's `calls`. */
+  calls: WorkoutNote[][];
+  /** The lowest fret of each bar's position window. */
+  windows: number[];
+  /** What each bar plays: `'Ionian, up'`. */
+  labels: string[];
+}
