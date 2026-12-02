@@ -340,7 +340,8 @@ by `finaleBarOf`; a spec holds every finale to 4/4, the characteristic note in e
 the note itself, and a nine-step span; over an edited loop triad pairs in sextuplets stand in, and the list says the
 finale is written for the shipped loop; `sameLoopChord` moved into the data module; the generator version is 2.
 
-**Hand check (plan Task 6): not performed.** No finale has been heard. The browser checks in plan Task 5 were each
-performed - the finale's title, its mixed values and ◆ landing, the stand-in over an edited loop, Reset loop, and bass -
-but all 21 finales are owed an ear check, with the 21 loops from W1 and W2's listen-through. The plan's Task 6 table is
-the checklist.
+**Hand check (plan Task 6): performed by the user, 2026-12-01.** After listening to the finales on the page, using the
+plan's Task 6 table, the user's verdict was "lgtm"; no line was rewritten. The browser checks in plan Task 5 were each
+performed too - the finale's title, its mixed values and ◆ landing, the stand-in over an edited loop, Reset loop, and
+bass. The 21 loops from W1 and W2's listen-through (chord level, the metronome lead-in as count-in) were offered in the
+same pass but not reported on separately, so they stay recorded as owed.
