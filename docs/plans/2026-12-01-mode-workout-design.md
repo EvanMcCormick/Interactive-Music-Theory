@@ -6,8 +6,11 @@
 stage and listening - implemented to [2026-12-01-mode-workout-w4.md](2026-12-01-mode-workout-w4.md) and on `main` since
 2026-12-01, with its real-take fixtures and real-microphone checks still owed by hand. W5 - history and the tempo
 ladder - implemented to [2026-12-02-mode-workout-w5.md](2026-12-02-mode-workout-w5.md) and on `main` since 2026-12-02,
-its hand checks still owed with W4's. Agreed with the user on 2026-12-01 in a brainstorming session, section by
-section. What building W1-W5 corrected and what planning W4 and W5 changed are at the end of this document.
+its hand checks still owed with W4's. W6 - tuning listening against real takes, Part 6 - agreed with the user on
+2026-12-02 and planned to [2026-12-02-mode-workout-w6.md](2026-12-02-mode-workout-w6.md), its code run first; not yet
+built, and its tuning waits on takes only the user can play. Agreed with the user on 2026-12-01 in a brainstorming
+session, section by section. What building W1-W5 corrected and what planning W4-W6 changed are at the end of this
+document.
 
 A practice page that teaches a mode by playing it with you. It is a call-and-response drill over a chord loop: the app
 plays one bar (MY TURN), you play it back three times over the same chord (YOUR TURN). There are ten exercises, each
@@ -244,6 +247,7 @@ History and the ladder need scores, and scores come from listening, so listening
 | W3 | **Finales** | 21 hand-written finales, each checked by ear. |
 | W4 | **Listening** | Mic and calibration, the YIN worklet, the per-bar Basic Pitch verdict, the marks. |
 | W5 | **History and ladder** | `workout-runs`, the ladder rules, the History view, Clear history. |
+| W6 | **Tuning listening** | Part 6: corrections that score, Save takes, the takes fixture and its spec; then, with the user's takes, the tuning. |
 
 **Testing** (Jasmine, beside each module; nothing on DOM structure or styling):
 - **The generator,** for every mode × family × loop chord, on guitar and on bass:
@@ -261,6 +265,40 @@ History and the ladder need scores, and scores come from listening, so listening
 - **Hand checks:** an ear check of every loop and finale; listening with a real guitar and bass on headphones;
   calibration on two devices; the Basic Pitch speed check from Part 3. A check that cannot be performed (the built-in
   browser pane may have no microphone) is recorded as not performed, never as passed.
+
+## Part 6: Tuning listening (W6)
+
+Added on 2026-12-02, after W5. The ladder is only as fair as the verdicts under it, and every verdict so far has been
+of a synthesized mic: W4's plan said to tune nothing before real takes, and asked for them by hand. W6 makes taking
+them part of the page, and gives the player the last word on what they played.
+
+| # | Question | Decision (the user's, 2026-12-02) |
+|---|---|---|
+| 1 | What W6 is | **Tune listening**, over a progress overview and teaching handouts. |
+| 2 | How a take gets from playing into a fixture | A **Save takes** button on a run under review downloads one file; a script turns a folder of them into the fixture. |
+| 3 | How the truth is recorded | **The player corrects the marks in the review**; the marks as they stand are the truth. |
+| 4 | Whether a correction counts | **Yes**: the run, and the ladder, are scored by it, and the run says it was corrected. |
+
+**What listening keeps.** Each response judged keeps the audio Basic Pitch was given - the bar, a beat either side, at
+22.05 kHz - what it reported, the lead and the calibrated latency, on its pass. The page holds them for the latest
+five runs listened to, in memory: a few megabytes a run, never stored, gone on reload.
+
+**Correcting.** A run under review lists the shown response's notes in the stage's mark colours; choosing one, a
+palette - Right, Early, Late, Wrong note, Missed, As heard - sets what was played. The correction becomes the verdict:
+the response's accuracy, the run's score and the ladder follow, and the marks listening gave are kept beside it
+(`heardMarks`). History says how many notes were corrected: "86% · 2 corrected". Only a response with a verdict can be corrected.
+
+**A take** is one JSON file: the run's inputs, the mic's name, and for each response its bar as the listener had it,
+what Basic Pitch reported (`[onsetSec, midi, durationSec, confidence]`), the marks heard, the truth, and the audio as
+16-bit PCM in base64. The audio is the player's and stays out of the repository. `tools/workout-takes-fixture.cjs`
+writes a folder of takes to `real-takes.fixture.ts` without it: what Basic Pitch reported is enough to judge a take
+again, so the specs run with no audio, model or GPU - as `real-detections.fixture.ts` keeps a real recording.
+
+**The spec** (`real-takes.spec.ts`) judges every note of every take again with today's verdict and today's windows
+(`onTimeWindowSecOf`), and holds it to the truth. A note that cannot be got right without breaking another goes in
+its `KNOWN_LIMITS`, with why, rather than being over-fitted. What can be tuned against it: `COST` in `verdict.ts`,
+`ON_TIME_SHARE`, and - on the frozen detections' confidence and duration - a filter before alignment, if takes show
+one is needed. Basic Pitch's own thresholds are out of reach of frozen detections and out of W6.
 
 ## What building W1 corrected
 
@@ -480,3 +518,26 @@ W5's code. Calibrating made no run; a play stopped before the first response mad
   scored, and the ladder's lines are only as good as verdicts that are not yet tuned.
 - From W4: Task 16 (real takes as fixtures) and Task 17 (the real-microphone checks).
 - From W1-W2: the 21 loops' ear check and the page listen-through.
+
+## What planning W6 changed
+
+W6 was planned on 2026-12-02 with its code run first: six tasks, test first, each committed in a worktree, then the
+page driven in the browser with W4's stand-in mic. Its point - tuning against real takes - is not done: there are none
+yet.
+
+**Corrections to Part 6 while proving it:**
+1. **Basic Pitch is given its audio, not lent it.** `WorkerDetector` transfers the slice's buffer to its worker, so the
+   first take kept empty audio - 0 samples - though the verdicts were right. The listener now keeps a copy before
+   detecting. The listener spec missed it because its stand-in detector lent; it now transfers as the real one does.
+2. **The browser pane saves no downloads.** Save takes was checked by the file it builds - 2.5 MB, all twelve responses
+   with their audio - read back in the page; the fixture script was run on that take with its audio cut short.
+3. **The fixture holds a stand-in until there are real takes:** exercise 1 at 100 BPM, W4's three planted mistakes
+   (a wrong note, a skipped one, one 300 ms late), all heard as played. It proves the path, not the tuning; the user's
+   takes replace it.
+4. **History did not say a run was corrected.** The proof counted corrections but never showed them; found while
+   writing the plan, added test first to its Task 5, and not yet seen in the browser.
+
+**Measured while proving (the stand-in mic):** calibration 87 ms; the planted mistakes came back exactly - wrong,
+missed, late - and nothing else; each response held 79,380 samples (3.6 s); a correction of the wrong note to right
+took the run from 94% to 96% and its cell from poor to good, and As heard put it back; after a reload the run could
+still be corrected and Save takes said its audio was gone. Suite: **4,958 specs**. No real take has been played.
