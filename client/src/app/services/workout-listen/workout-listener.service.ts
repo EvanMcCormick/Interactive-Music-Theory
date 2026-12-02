@@ -1,5 +1,5 @@
 import { Injectable, NgZone, OnDestroy, inject } from '@angular/core';
-import { BehaviorSubject, Observable, Subscription } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, Subscription } from 'rxjs';
 import { DetectedNote } from '../../models/transcription.model';
 import { DETECTION_SAMPLE_RATE } from '../note-detector';
 import { WorkerDetector } from '../worker-detector';
@@ -26,6 +26,10 @@ import { BarVerdict, barVerdictOf } from './verdict';
  *
  * Calibration is per device and kept in `localStorage`: without it there is no latency to take off, so nothing is
  * marked until it is done.
+ *
+ * **Every pass is reported** (W5), listening or not: once a pass is over - the loop coming round, Stop, the end, the
+ * exercise changing, the page left - and every verdict of it has landed, `passes$` says how far it played and what was
+ * heard. The page keeps it as a run.
  */
 
 export type ListenStatus = 'off' | 'starting' | 'needsCalibration' | 'calibrating' | 'listening' | 'denied' | 'failed';
@@ -54,6 +58,34 @@ export interface ListenState {
   /** How long the last verdict took Basic Pitch, and on what: the design's speed check. */
   detectMs: number | null;
   backend: string | null;
+}
+
+/**
+ * One pass of the bars listened to, once it is over and its verdicts are in (W5): what a run is made of. A pass is the
+ * exercise from its start until the loop comes round, Stop, its end, another exercise or tempo, or the page is left;
+ * a pause and a resume are one pass.
+ */
+export interface ListenedPass {
+  /** The bars `listenTo` was given: the same array, so the page can tell which exercise it was. */
+  bars: ListenBar[];
+  /** `Date.now()` when it began to play. A pass that never reached its first response is not reported. */
+  startedAt: number;
+  /** The furthest it played, in song time. */
+  reachedSec: number;
+  /** Listening was on, and calibrated, as its first response began. */
+  listened: boolean;
+  /** By view bar: each response begun while listening, and what was heard. None is pending. */
+  verdicts: Record<number, AttemptVerdict>;
+}
+
+/** A pass being played, or over and waiting on its verdicts. */
+interface PassRecord {
+  bars: ListenBar[];
+  startedAt: number | null;
+  reachedSec: number;
+  /** Decided as its first response begins: null before. */
+  listened: boolean | null;
+  verdicts: Record<number, AttemptVerdict>;
 }
 
 const OFF: ListenState = {
@@ -110,7 +142,14 @@ export class WorkoutListenerService implements OnDestroy {
   /** Bars begun this pass and not yet sent for a verdict. */
   private open = new Set<number>();
   private nextSliceId = 0;
-  private readonly slices = new Map<number, (audio: Float32Array) => void>();
+  private readonly slices = new Map<number, (audio: Float32Array | null) => void>();
+  /** The pass being played. */
+  private record: PassRecord = passRecordOf([]);
+  /** Passes over and waiting on verdicts, by pass. */
+  private readonly closing = new Map<number, PassRecord>();
+  private readonly passesSubject = new Subject<ListenedPass>();
+  /** Each pass, once it is over and every verdict of it has landed. */
+  readonly passes$: Observable<ListenedPass> = this.passesSubject.asObservable();
 
   private calibrationPlan: CalibrationPlan | null = null;
   private calibrationHops: TrackedHop[] = [];
@@ -177,8 +216,12 @@ export class WorkoutListenerService implements OnDestroy {
     });
   }
 
-  /** Lets go of the mic. */
+  /** Lets go of the mic. A response being played is left without a verdict, and says why. */
   stop(): void {
+    for (const bar of this.bars) {
+      if (this.open.has(bar.bar)) this.land(bar, this.pass, { state: 'unavailable', reason: 'Listening was turned off.' });
+    }
+    this.slices.forEach(resolve => resolve(null));
     this.stream?.getTracks().forEach(track => track.stop());
     this.stream = null;
     void this.context?.close();
@@ -197,17 +240,40 @@ export class WorkoutListenerService implements OnDestroy {
     this.clockSubscription = clock$.subscribe(clock => this.onClock(clock));
   }
 
-  /** The bars to listen to: the exercise on screen's responses. Clears the marks. */
+  /** The bars to listen to: the exercise on screen's responses. Clears the marks, and ends the pass of the bars before. */
   listenTo(bars: ListenBar[]): void {
+    this.closeBars(this.lastSongSec);
     this.bars = bars;
     this.barPass.clear();
     this.newPass();
+    // The new bars play from their own start: that is not a jump back from wherever the old ones were.
+    this.lastSongSec = 0;
     this.update({ live: {}, verdicts: {} });
+  }
+
+  /**
+   * Ends the pass being played and reports every pass still waiting, now: a verdict not in yet is left unavailable.
+   * For the page to call as it is left, while it still hears `passes$`.
+   */
+  flushPasses(): void {
+    this.closeBars(this.lastSongSec);
+    this.newPass();
+    for (const [pass, record] of this.closing) {
+      for (const bar of Object.keys(record.verdicts).map(Number)) {
+        if (record.verdicts[bar].state === 'pending') {
+          record.verdicts[bar] = { state: 'unavailable', reason: 'The page was left before its verdict came back.' };
+        }
+      }
+      this.settle(pass);
+    }
   }
 
   /** Calibration begins: the page plays `plan.view`, and calls `finishCalibration` when it has played out. */
   beginCalibration(plan: CalibrationPlan): void {
     if (!this.context) return;
+    // Whatever was playing ends here: the calibration is not a pass of the exercise.
+    this.closeBars(this.lastSongSec);
+    this.newPass();
     this.calibrationPlan = plan;
     this.calibrationHops = [];
     this.calibrationNotes = [];
@@ -323,11 +389,26 @@ export class WorkoutListenerService implements OnDestroy {
     if (jumpedBack) this.newPass();
     if (jumpedBack && this.calibrationPlan) this.calibrationPlayed = true;
     if (clock.playing) this.lastSongSec = songSec;
+    if (clock.playing && !this.calibrationPlan) this.followPass(songSec, !wasPlaying);
 
     if (!this.context || !clock.playing) return;
     this.songClock.note(clock, { contextTime: this.context.currentTime, performanceTime: performance.now() });
     if (this.calibrationPlan && !this.calibrationPlayed) this.calibrationOffset = this.songClock.offsetSec;
     if (this.state.value.status === 'listening') this.followBars(songSec);
+  }
+
+  /**
+   * Keeps the pass's record: when it began - again, if it is started afresh before its first response - how far it
+   * has played, and whether listening was on as its first response began.
+   */
+  private followPass(songSec: number, started: boolean): void {
+    const record = this.record;
+    const first = record.bars[0];
+    if (!first) return;
+    const firstFrom = first.startSec + first.fromSec;
+    if (record.startedAt === null || (started && record.reachedSec < firstFrom)) record.startedAt = Date.now();
+    record.reachedSec = Math.max(record.reachedSec, songSec);
+    if (record.listened === null && songSec >= firstFrom) record.listened = this.state.value.status === 'listening';
   }
 
   /** Clears each bar's marks as it begins, and sends it for its verdict once a beat past its end has been recorded. */
@@ -339,6 +420,7 @@ export class WorkoutListenerService implements OnDestroy {
       if (songSec >= bar.startSec + bar.fromSec && songSec < end && this.barPass.get(bar.bar) !== this.pass) {
         this.barPass.set(bar.bar, this.pass);
         this.open.add(bar.bar);
+        this.record.verdicts[bar.bar] = { state: 'pending' };
         this.update({
           live: { ...this.state.value.live, [bar.bar]: liveMarksOf(bar.expected.length) },
           verdicts: { ...this.state.value.verdicts, [bar.bar]: { state: 'pending' } }
@@ -377,14 +459,18 @@ export class WorkoutListenerService implements OnDestroy {
     const from = this.songClock.contextTimeOf(bar.startSec - beatSec);
     const to = this.songClock.contextTimeOf(bar.startSec + bar.barSec + beatSec);
     const pass = this.pass;
-    if (from === null || to === null) return;
+    if (from === null || to === null) {
+      this.land(bar, pass, { state: 'unavailable', reason: "The player's clock was lost." });
+      return;
+    }
     setTimeout(() => void this.judge(bar, pass, { fromSec: from + latency, toSec: to + latency }), waitMs);
   }
 
   private async judge(bar: ListenBar, pass: number, range: MicRange): Promise<void> {
     const detected = await this.detectRange(range);
     if (!detected) {
-      this.land(bar, pass, { state: 'unavailable', reason: this.detectorBroken ?? 'The detector could not run.' });
+      const reason = this.worker ? (this.detectorBroken ?? 'The detector could not run.') : 'Listening was turned off.';
+      this.land(bar, pass, { state: 'unavailable', reason });
       return;
     }
     // The slice began a beat before the bar.
@@ -393,8 +479,16 @@ export class WorkoutListenerService implements OnDestroy {
     this.land(bar, pass, { state: 'done', verdict: barVerdictOf(bar, played) });
   }
 
-  /** A verdict for the bar as played in `pass`: kept unless the bar has been played again since. */
+  /**
+   * A verdict for the bar as played in `pass`: kept in that pass's record, and shown unless the bar has been played
+   * again since.
+   */
   private land(bar: ListenBar, pass: number, verdict: AttemptVerdict): void {
+    const record = pass === this.pass ? this.record : this.closing.get(pass);
+    if (record) {
+      record.verdicts[bar.bar] = verdict;
+      this.settle(pass);
+    }
     if (this.barPass.get(bar.bar) !== pass) return;
     this.update({ verdicts: { ...this.state.value.verdicts, [bar.bar]: verdict } });
   }
@@ -427,10 +521,31 @@ export class WorkoutListenerService implements OnDestroy {
     });
   }
 
+  /** Ends the pass being played - it waits on its verdicts, if it reached its first response - and begins the next. */
   private newPass(): void {
+    const first = this.record.bars[0];
+    if (this.record.startedAt !== null && first && this.record.reachedSec >= first.startSec + first.fromSec) {
+      this.closing.set(this.pass, this.record);
+      this.settle(this.pass);
+    }
     this.pass++;
+    this.record = passRecordOf(this.bars);
     this.songClock.reset();
     this.open = new Set();
+  }
+
+  /** Reports a pass that is over, once none of its verdicts is pending. */
+  private settle(pass: number): void {
+    const record = this.closing.get(pass);
+    if (!record || Object.values(record.verdicts).some(verdict => verdict.state === 'pending')) return;
+    this.closing.delete(pass);
+    this.passesSubject.next({
+      bars: record.bars,
+      startedAt: record.startedAt ?? Date.now(),
+      reachedSec: record.reachedSec,
+      listened: record.listened ?? false,
+      verdicts: { ...record.verdicts }
+    });
   }
 
   private onReply(reply: ListenReply): void {
@@ -465,6 +580,10 @@ export class WorkoutListenerService implements OnDestroy {
   private update(change: Partial<ListenState>): void {
     this.state.next({ ...this.state.value, ...change });
   }
+}
+
+function passRecordOf(bars: ListenBar[]): PassRecord {
+  return { bars, startedAt: null, reachedSec: 0, listened: null, verdicts: {} };
 }
 
 function storedCalibrationsOf(): Record<string, Calibration> {

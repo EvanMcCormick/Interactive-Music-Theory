@@ -3,7 +3,7 @@ import { Subject } from 'rxjs';
 import { PlaybackClock } from '../workout-stage';
 import { Calibration } from './calibration';
 import { ListenBar } from './listen-bars';
-import { CALIBRATION_STORAGE_KEY, WorkoutListenerService } from './workout-listener.service';
+import { CALIBRATION_STORAGE_KEY, ListenedPass, WorkoutListenerService } from './workout-listener.service';
 
 /**
  * The listener's own decisions: what it says when the mic is refused, whether it asks for calibration, and when a bar
@@ -126,6 +126,97 @@ describe('WorkoutListenerService', () => {
       listener.listenTo([bar]);
       expect(listener.snapshot.verdicts).toEqual({});
       expect(listener.snapshot.live).toEqual({});
+    });
+
+    describe('reporting each pass (W5)', () => {
+      let bars: ListenBar[];
+      let passes: ListenedPass[];
+
+      beforeEach(() => {
+        bars = [bar];
+        listener.listenTo(bars);
+        passes = [];
+        listener.passes$.subscribe(pass => passes.push(pass));
+      });
+
+      /** Stop: the player puts itself back at the start, then says it has stopped. */
+      const stop = (): void => {
+        clock$.next(at(0));
+        clock$.next(at(0, false));
+      };
+
+      it('reports a pass once it is over, with the bars it was given, how far it played and what was heard', () => {
+        clock$.next(at(0));
+        clock$.next(at(4600));
+        clock$.next(at(5500));
+        expect(passes).toEqual([]);
+        stop();
+        expect(passes.length).toBe(1);
+        expect(passes[0].bars).toBe(bars);
+        expect(passes[0].reachedSec).toBeCloseTo(5.5, 6);
+        expect(passes[0].listened).toBeTrue();
+        expect(passes[0].verdicts).toEqual({ 2: { state: 'unavailable', reason: 'Stopped before the bar ended.' } });
+      });
+
+      it('does not report a pass that never reached its first response', () => {
+        clock$.next(at(0));
+        clock$.next(at(3000));
+        stop();
+        expect(passes).toEqual([]);
+      });
+
+      it('takes a pause and a resume as one pass', () => {
+        clock$.next(at(0));
+        clock$.next(at(4600));
+        clock$.next(at(5000, false));
+        clock$.next(at(5000));
+        clock$.next(at(6000));
+        expect(passes).toEqual([]);
+        stop();
+        expect(passes.length).toBe(1);
+      });
+
+      it('reports a pass played with listening off as not listened, with nothing heard', () => {
+        listener.stop();
+        clock$.next(at(0));
+        clock$.next(at(4600));
+        clock$.next(at(7000));
+        stop();
+        expect(passes.length).toBe(1);
+        expect(passes[0].listened).toBeFalse();
+        expect(passes[0].verdicts).toEqual({});
+      });
+
+      it('ends the pass of the bars before when the bars change', () => {
+        clock$.next(at(0));
+        clock$.next(at(4600));
+        clock$.next(at(5000));
+        listener.listenTo([{ ...bar }]);
+        expect(passes.length).toBe(1);
+        expect(passes[0].bars).toBe(bars);
+      });
+
+      it('waits for a verdict still to come, and leaves it unavailable when the page is left first', () => {
+        clock$.next(at(0));
+        clock$.next(at(4600));
+        // Within a beat of the bar's end: it is judged, once its slice has been recorded.
+        clock$.next(at(7000));
+        stop();
+        expect(passes).toEqual([]);
+        listener.flushPasses();
+        expect(passes.length).toBe(1);
+        expect(passes[0].verdicts[2]).toEqual({ state: 'unavailable', reason: 'The page was left before its verdict came back.' });
+      });
+
+      it('leaves a response being played unavailable when listening is turned off', () => {
+        clock$.next(at(0));
+        clock$.next(at(4600));
+        listener.stop();
+        clock$.next(at(7500));
+        stop();
+        expect(passes.length).toBe(1);
+        expect(passes[0].verdicts[2]).toEqual({ state: 'unavailable', reason: 'Listening was turned off.' });
+      });
     });
   });
 });
