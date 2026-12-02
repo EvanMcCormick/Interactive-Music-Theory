@@ -5,7 +5,8 @@ import { Router, provideRouter } from '@angular/router';
 import { ComposerService } from '../../services/composer.service';
 import { WorkoutListenerService } from '../../services/workout-listen/workout-listener.service';
 import { WORKOUT_RUNS_DB, WorkoutRunsService } from '../../services/workout-runs/workout-runs.service';
-import { runInputsOf, scoredRunOf } from '../../services/workout-runs/workout-runs.spec-helper';
+import { exerciseBarsAt, runInputsOf, scoredRunOf } from '../../services/workout-runs/workout-runs.spec-helper';
+import { WorkoutTake } from '../../services/workout-runs/workout-take';
 import { PlaybackClock } from '../../services/workout-stage';
 import { WorkoutView } from '../../services/workout-views';
 import { WorkoutService } from '../../services/workout.service';
@@ -187,6 +188,8 @@ describe('WorkoutComponent', () => {
         jasmine.objectContaining({ exercise: 1, listened: false, ended: 'stopped', responsesBegun: 1, accuracy: null })
       );
       expect(record.calls.mostRecent().args[0].inputs).toEqual(jasmine.objectContaining({ modeId: 'lydian', tonic: 9, tempo: 60 }));
+      // With what was heard - nothing, here - held for Save takes (W6).
+      expect(record.calls.mostRecent().args[1]).toEqual({ bars: jasmine.any(Array) as never, heard: {} });
     });
 
     it('plays the calibration through the score in place of the exercise, and hands back when it ends', () => {
@@ -278,6 +281,74 @@ describe('WorkoutComponent', () => {
       expect(clear).toHaveBeenCalledWith(2);
       fixture.componentInstance.clearHistory('all');
       expect(clear).toHaveBeenCalledWith(null);
+    });
+  });
+
+  describe('correcting what was heard, and saving takes (W6)', () => {
+    let runs: WorkoutRunsService;
+
+    beforeEach(async () => {
+      runs = TestBed.inject(WorkoutRunsService);
+      await firstValueFrom(runs.progress$.pipe(filter(progress => progress.modeId === 'lydian' && !progress.loading)));
+    });
+
+    const kept = () => runs.snapshot.runs[0];
+    const page = () => fixture.componentInstance;
+
+    it('corrects a note of a run under review: the run is scored by it, and the ladder follows', async () => {
+      await runs.record(scoredRunOf(4, { inputs: runInputsOf({ tempo: 100 }) }));
+      expect(runs.snapshot.ladders[1].passed).toBe(100);
+      page().openRun(kept());
+      fixture.detectChanges();
+      expect(page().review?.notes.length).toBe(4);
+
+      await page().correctNote('wrong');
+      page().chooseNote(1);
+      await page().correctNote('missed');
+      fixture.detectChanges();
+      expect(kept().attempts[0].verdict?.accuracy).toBe(0.5);
+      expect(runs.snapshot.ladders[1].passed).toBeNull();
+      const notes: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.correct .note'));
+      expect(notes.map(note => note.classList.contains('corrected'))).toEqual([true, true, false, false]);
+      expect(fixture.nativeElement.querySelector('.correct .marks .current')?.textContent?.trim()).toBe('Missed');
+
+      await page().correctNote(null);
+      page().chooseNote(0);
+      await page().correctNote(null);
+      expect(kept().attempts[0].heardMarks).toBeUndefined();
+      expect(runs.snapshot.ladders[1].passed).toBe(100);
+    });
+
+    it('saves a run heard this session as takes - its audio, what was heard and the marks as they stand', async () => {
+      const heard = { audio: new Float32Array(8), detected: [], leadSec: 0.6, latencySec: 0.1, backend: 'webgl' };
+      await runs.record(scoredRunOf(4, { inputs: runInputsOf({ tempo: 100 }) }), { bars: exerciseBarsAt(100), heard: { 2: heard } });
+      page().openRun(kept());
+      await page().correctNote('late');
+      fixture.detectChanges();
+
+      const saved: Blob[] = [];
+      spyOn(URL, 'createObjectURL').and.callFake((blob: Blob | MediaSource) => {
+        saved.push(blob as Blob);
+        return 'blob:take';
+      });
+      const click = spyOn(HTMLAnchorElement.prototype, 'click');
+      const button: HTMLButtonElement = fixture.nativeElement.querySelector('.correct .save');
+      expect(button.disabled).toBeFalse();
+      button.click();
+      expect(click).toHaveBeenCalledTimes(1);
+      const take = JSON.parse(await saved[0].text()) as WorkoutTake;
+      expect(take.bars.length).toBe(1);
+      expect(take.bars[0].truth).toEqual(['late', 'right', 'right', 'right']);
+      expect(take.bars[0].heard).toEqual(['right', 'right', 'right', 'right']);
+      expect(take.bars[0].audio).toBeDefined();
+    });
+
+    it('offers no Save takes for a run whose audio is not held', async () => {
+      await runs.record(scoredRunOf(4));
+      page().openRun(kept());
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.correct .save').disabled).toBeTrue();
+      expect(page().canSaveTakes).toBeFalse();
     });
   });
 });

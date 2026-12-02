@@ -1,5 +1,5 @@
 import { MODE_WORKOUT_GENERATOR_VERSION } from '../../models/mode-workout.model';
-import { accuracyTrendOf, historyRowsOf, runReviewOf, runTimeOf, trendYOf } from './run-history';
+import { accuracyTrendOf, historyRowsOf, reviewNotesOf, runReviewOf, runTimeOf, trendYOf } from './run-history';
 import { correctedRunOf } from './workout-run';
 import { runInputsOf, scoredRunOf, verdictWith } from './workout-runs.spec-helper';
 
@@ -87,4 +87,16 @@ describe('the run history', () => {
     expect(historyRowsOf([scoredRunOf(4)], [])[0].corrections).toBe(0);
   });
 
+  it('lists the notes of a response under review, each with its mark and what was heard, for correcting (W6)', () => {
+    const run = correctedRunOf(scoredRunOf(3), 2, 3, 'late');
+    expect(reviewNotesOf(run, 2)).toEqual([
+      { index: 0, mark: 'right', heard: 'right', corrected: false, title: 'Note 1: right' },
+      { index: 1, mark: 'right', heard: 'right', corrected: false, title: 'Note 2: right' },
+      { index: 2, mark: 'right', heard: 'right', corrected: false, title: 'Note 3: right' },
+      { index: 3, mark: 'late', heard: 'missed', corrected: true, title: 'Note 4: late - heard missed' }
+    ]);
+    const unheard = { ...run, attempts: run.attempts.map(attempt => ({ ...attempt, verdict: null })) };
+    expect(reviewNotesOf(unheard, 2)).toEqual([]);
+    expect(reviewNotesOf(run, 99)).toEqual([]);
+  });
 });

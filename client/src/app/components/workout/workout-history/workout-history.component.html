@@ -48,6 +48,11 @@
               @if (row.passed) {
                 <span class="tick" title="Passed its step">✓</span>
               }
+              @if (row.corrections > 0) {
+                <span class="corrected" title="Scored by your corrections, not as it was heard">
+                  · {{ row.corrections }} corrected
+                </span>
+              }
             </td>
             <td>{{ row.timing }}</td>
             <td>

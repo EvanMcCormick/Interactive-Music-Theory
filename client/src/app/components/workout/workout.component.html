@@ -242,6 +242,55 @@
             }
           </span>
           <button type="button" (click)="closeReview()">Close</button>
+          <span class="correct" aria-label="Correct what was heard">
+            @if (review.notes.length) {
+              <span class="notes" role="radiogroup" aria-label="Notes of this response">
+                @for (note of review.notes; track note.index) {
+                  <button
+                    type="button"
+                    role="radio"
+                    [class]="'note ' + note.mark"
+                    [class.corrected]="note.corrected"
+                    [class.current]="note.index === review.note"
+                    [attr.aria-checked]="note.index === review.note"
+                    [title]="note.title"
+                    (click)="chooseNote(note.index)"
+                  >
+                    {{ note.index + 1 }}
+                  </button>
+                }
+              </span>
+              <span class="marks" role="radiogroup" [attr.aria-label]="'You played note ' + (review.note + 1)">
+                @for (choice of noteMarks; track choice.mark) {
+                  <button
+                    type="button"
+                    role="radio"
+                    [class.current]="review.notes[review.note]?.mark === choice.mark"
+                    [attr.aria-checked]="review.notes[review.note]?.mark === choice.mark"
+                    (click)="correctNote(choice.mark)"
+                  >
+                    {{ choice.name }}
+                  </button>
+                }
+                <button type="button" [disabled]="!review.notes[review.note]?.corrected" (click)="correctNote(null)">As heard</button>
+              </span>
+            } @else {
+              <span class="hint">No verdict to correct in this response.</span>
+            }
+            <button
+              type="button"
+              class="save"
+              [disabled]="!canSaveTakes"
+              [title]="
+                canSaveTakes
+                  ? 'Downloads this run\'s audio, what was heard, and its marks as you played it: correct any mark first'
+                  : 'Only the last five runs listened to since the page was loaded keep their audio'
+              "
+              (click)="saveTakes()"
+            >
+              Save takes
+            </button>
+          </span>
         </section>
       }
 

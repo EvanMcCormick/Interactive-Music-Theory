@@ -81,6 +81,11 @@ table {
     font-weight: 700;
   }
 
+  .corrected {
+    color: var(--workout-muted, #adbcc8);
+    font-size: 0.85rem;
+  }
+
   .note {
     color: var(--workout-muted, #adbcc8);
     font-size: 0.85rem;

@@ -1,6 +1,7 @@
+import { NoteMark } from '../workout-listen/verdict';
 import { AttemptVerdict } from '../workout-listen/workout-listener.service';
 import { PASS_ACCURACY, PASS_FLOOR, onLadder, runPassesStep } from './workout-ladder';
-import { WorkoutRun, correctionsIn, rebuildableRun } from './workout-run';
+import { WorkoutRun, correctedNotesOf, correctionsIn, rebuildableRun } from './workout-run';
 
 /**
  * What the History view shows of an exercise's runs (W5, design Part 4), and what opening one puts back on the stage.
@@ -146,4 +147,37 @@ export function runReviewOf(run: WorkoutRun): RunReview {
   });
   const result = run.accuracy === null ? 'not scored' : `${Math.round(run.accuracy * 100)}%`;
   return { run, caption: `${runTimeOf(run.startedAt)} · ${result}`, verdicts, cells };
+}
+
+/** The marks a player can give a note, in the palette's order, with their names. */
+export const NOTE_MARKS: readonly { mark: NoteMark; name: string }[] = [
+  { mark: 'right', name: 'Right' },
+  { mark: 'early', name: 'Early' },
+  { mark: 'late', name: 'Late' },
+  { mark: 'wrong', name: 'Wrong note' },
+  { mark: 'missed', name: 'Missed' }
+];
+
+/** One note of a response under review (W6): its mark, what listening heard, and whether the player corrected it. */
+export interface ReviewNote {
+  index: number;
+  mark: NoteMark;
+  heard: NoteMark;
+  corrected: boolean;
+  /** `Note 3: late`, or `Note 3: right - heard late`. */
+  title: string;
+}
+
+/** The notes of the response at view bar `bar` of `run`; none when it has no verdict. */
+export function reviewNotesOf(run: WorkoutRun, bar: number): ReviewNote[] {
+  const attempt = run.attempts.find(each => each.bar === bar);
+  if (!attempt?.verdict) return [];
+  const corrected = new Set(correctedNotesOf(attempt));
+  const nameOf = (mark: NoteMark): string => (NOTE_MARKS.find(each => each.mark === mark)?.name ?? mark).toLowerCase();
+  return attempt.verdict.notes.map((note, index) => {
+    const heard = attempt.heardMarks?.[index] ?? note.mark;
+    const changed = corrected.has(index);
+    const title = `Note ${index + 1}: ${nameOf(note.mark)}${changed ? ` - heard ${nameOf(heard)}` : ''}`;
+    return { index, mark: note.mark, heard, corrected: changed, title };
+  });
 }

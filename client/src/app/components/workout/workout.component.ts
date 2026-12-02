@@ -19,10 +19,13 @@ import { WORKOUT_TEMPO_RANGE, WorkoutPageState } from '../../services/workout-pa
 import { CalibrationPlan, calibrationPlanOf } from '../../services/workout-listen/calibration-view';
 import { ListenBar, listenBarsOf } from '../../services/workout-listen/listen-bars';
 import { ListenState, WorkoutListenerService } from '../../services/workout-listen/workout-listener.service';
-import { RunReview, runReviewOf } from '../../services/workout-runs/run-history';
+import { downloadFile } from '../../services/download-file';
+import { NoteMark } from '../../services/workout-listen/verdict';
+import { NOTE_MARKS, ReviewNote, RunReview, reviewNotesOf, runReviewOf } from '../../services/workout-runs/run-history';
 import { ExerciseLadder, onLadder } from '../../services/workout-runs/workout-ladder';
 import { RunStart, WorkoutRun, workoutRunOf } from '../../services/workout-runs/workout-run';
 import { WorkoutProgress, WorkoutRunsService } from '../../services/workout-runs/workout-runs.service';
+import { takeFileNameOf, workoutTakeOf } from '../../services/workout-runs/workout-take';
 import { Stage, stageOf, stagePositionOf } from '../../services/workout-stage';
 import { WorkoutView } from '../../services/workout-views';
 import { NeckDot, neckDotsOf } from '../../services/workout-views';
@@ -120,8 +123,12 @@ export class WorkoutComponent implements OnInit, AfterViewInit, OnDestroy {
   /** Listening was asked for and the headphones notice has not been answered. */
   askingHeadphones = false;
   progress: WorkoutProgress = this.runs.snapshot;
-  /** A kept run opened on the stage, and which of its responses is shown; null when none is. */
-  review: (RunReview & { bar: number }) | null = null;
+  /**
+   * A kept run opened on the stage, which of its responses is shown, that response's notes and the one chosen to
+   * correct (W6); null when none is.
+   */
+  review: (RunReview & { bar: number; notes: ReviewNote[]; note: number }) | null = null;
+  readonly noteMarks = NOTE_MARKS;
   /**
    * What each exercise listened to was played with, by the bars handed to the listener: a pass is reported once its
    * verdicts are in, by which time the page may be on another exercise.
@@ -149,7 +156,7 @@ export class WorkoutComponent implements OnInit, AfterViewInit, OnDestroy {
     this.listener.passes$.pipe(takeUntil(this.destroy$)).subscribe(pass => {
       const start = this.runStarts.get(pass.bars);
       const run = start ? workoutRunOf(start, pass, crypto.randomUUID()) : null;
-      if (run) void this.runs.record(run);
+      if (run) void this.runs.record(run, { bars: pass.bars, heard: pass.heard });
     });
     this.runs.progress$.pipe(takeUntil(this.destroy$)).subscribe(progress => {
       this.progress = progress;
@@ -335,13 +342,53 @@ export class WorkoutComponent implements OnInit, AfterViewInit, OnDestroy {
   openRun(run: WorkoutRun): void {
     this.score?.stop();
     if (!this.workout.openRun(run.inputs, run.exercise)) return;
-    this.review = { ...runReviewOf(run), bar: run.attempts[0]?.bar ?? 0 };
-    this.changes.markForCheck();
+    this.showReview(run, run.attempts[0]?.bar ?? 0, 0);
   }
 
   reviewBar(bar: number): void {
     if (!this.review) return;
-    this.review = { ...this.review, bar };
+    this.showReview(this.review.run, bar, 0);
+  }
+
+  /** Chooses a note of the response under review, to correct. */
+  chooseNote(note: number): void {
+    if (!this.review) return;
+    this.review = { ...this.review, note };
+    this.changes.markForCheck();
+  }
+
+  /**
+   * Marks the chosen note as the player says they played it - or puts it back as heard, with null - and keeps it: the
+   * run, and the ladder, are scored by it (W6).
+   */
+  async correctNote(mark: NoteMark | null): Promise<void> {
+    const review = this.review;
+    if (!review) return;
+    const run = await this.runs.correct(review.run.id, review.bar, review.note, mark);
+    if (!run || this.review?.run.id !== run.id) return;
+    this.showReview(run, this.review.bar, this.review.note);
+  }
+
+  /** The run under review was heard this session, and its audio is still held: it can be saved as takes. */
+  get canSaveTakes(): boolean {
+    return this.review !== null && this.runs.heardOf(this.review.run.id) !== null;
+  }
+
+  /**
+   * Downloads the run under review as takes (W6): each response's audio, what listening heard, and its marks as they
+   * stand - the truth. So the player corrects first, and the button says so.
+   */
+  saveTakes(): void {
+    const review = this.review;
+    const heard = review ? this.runs.heardOf(review.run.id) : null;
+    if (!review || !heard) return;
+    const device = this.listen.devices.find(each => each.id === this.listen.deviceId)?.label || null;
+    const take = workoutTakeOf(review.run, heard, device, new Date());
+    downloadFile(new Blob([JSON.stringify(take)], { type: 'application/json' }), takeFileNameOf(take));
+  }
+
+  private showReview(run: WorkoutRun, bar: number, note: number): void {
+    this.review = { ...runReviewOf(run), bar, notes: reviewNotesOf(run, bar), note };
     this.changes.markForCheck();
   }
 
