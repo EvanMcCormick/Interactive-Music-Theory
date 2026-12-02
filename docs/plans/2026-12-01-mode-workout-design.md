@@ -1,7 +1,8 @@
 # Mode Workout: design
 
 **Status:** W1 implemented, to [2026-12-01-mode-workout-w1.md](2026-12-01-mode-workout-w1.md), and on `main` since
-2026-12-01; W2-W5 designed, not planned. Agreed with the user on 2026-12-01 in a brainstorming session, section by
+2026-12-01; W2 planned, to [2026-12-01-mode-workout-w2.md](2026-12-01-mode-workout-w2.md), with its corrections to Part
+2 listed there; W3-W5 designed, not planned. Agreed with the user on 2026-12-01 in a brainstorming session, section by
 section. What building W1 corrected is at the end of this document.
 
 A practice page that teaches a mode by playing it with you. It is a call-and-response drill over a chord loop: the app
