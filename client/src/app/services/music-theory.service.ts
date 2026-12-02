@@ -644,6 +644,14 @@ export class MusicTheoryService {
     return this.tunings;
   }
 
+  /**
+   * An instrument's tunings, whichever instrument the fretboard has selected. A copy, so a page that only reads them
+   * (the Mode Workout) can neither change the selection nor reach back into the table.
+   */
+  getInstrumentTunings(instrumentId: 'guitar' | 'bassGuitar'): Tunings {
+    return structuredClone(instrumentId === 'guitar' ? this.guitarTunings : this.bassTunings);
+  }
+
   getCurrentScales(): Scale[] {
     const state = this.state.getValue();
     const category = this.scaleCategories.find(cat => cat.id === state.selectedCategory);
