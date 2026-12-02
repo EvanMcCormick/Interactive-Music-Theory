@@ -29,8 +29,11 @@ export interface WorkoutPageState {
   /** Play the exercise once, loop it, or run on through all ten. */
   playMode: 'once' | 'loop' | 'all';
   metronome: boolean;
-  /** The stage - one big bar at a time, as the video draws it - or the whole exercise as scrolling tab. */
-  display: 'stage' | 'tab';
+  /**
+   * The stage - one big bar at a time, as the video draws it - the whole exercise as scrolling tab, or the exercise's
+   * history of runs.
+   */
+  display: 'stage' | 'tab' | 'history';
 }
 
 /** A Lydian in A on standard guitar, the workout the page was designed around, at the tempo ladder's first step. */

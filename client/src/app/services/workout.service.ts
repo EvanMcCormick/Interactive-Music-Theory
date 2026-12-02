@@ -1,6 +1,15 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject, Observable } from 'rxjs';
-import { HearIt, LoopChord, ModeWorkout, WorkoutExercise, WorkoutInputs, WorkoutInstrument, WorkoutScales } from '../models/mode-workout.model';
+import {
+  HearIt,
+  LoopChord,
+  MODE_WORKOUT_GENERATOR_VERSION,
+  ModeWorkout,
+  WorkoutExercise,
+  WorkoutInputs,
+  WorkoutInstrument,
+  WorkoutScales
+} from '../models/mode-workout.model';
 import { hearIt, modeWorkout } from './mode-workout';
 import { modeWorkoutDataOf, sameLoopChord } from './mode-workout.data';
 import { MusicTheoryService } from './music-theory.service';
@@ -16,6 +25,7 @@ import {
   workoutModeOptionsOf,
   workoutTempoOf
 } from './workout-page';
+import { RunInputs, RunStart } from './workout-runs/workout-run';
 import { workoutScalesOf } from './workout-scales';
 import { WorkoutTuning, workoutTuningsOf } from './workout-tunings';
 import { WorkoutView, exerciseViewOf, hearItViewOf } from './workout-views';
@@ -133,6 +143,51 @@ export class WorkoutService {
 
   setDisplay(display: WorkoutPageState['display']): void {
     this.update({ display });
+  }
+
+  /**
+   * Puts a kept run's workout back on screen, on the stage - its mode, key, instrument, tuning, tempo, loop and
+   * exercise - so its marks can go back on its tab. False, changing nothing, when the page no longer offers its mode or
+   * tuning.
+   */
+  openRun(inputs: RunInputs, exercise: number): boolean {
+    const tunings = this.tuningsByInstrument[inputs.instrument];
+    if (!modeWorkoutDataOf(inputs.modeId) || !tunings?.some(tuning => tuning.id === inputs.tuningId)) return false;
+    if (!Number.isInteger(exercise) || exercise < 1 || exercise > LAST_EXERCISE) return false;
+    this.update({
+      modeId: inputs.modeId,
+      tonic: inputs.tonic,
+      instrument: inputs.instrument,
+      tuningId: inputs.tuningId,
+      tempo: workoutTempoOf(inputs.tempo),
+      loop: inputs.loopEdited ? inputs.loop.map(chord => ({ ...chord })) : null,
+      selection: exercise,
+      display: 'stage'
+    });
+    return true;
+  }
+
+  /** What a run of the exercise on screen is played with (W5); null for Hear it, or a workout that could not be built. */
+  runStart(): RunStart | null {
+    const page = this.getPage();
+    const { state } = page;
+    const exercise = page.exercises.find(candidate => candidate.number === state.selection);
+    if (!exercise) return null;
+    return {
+      inputs: {
+        modeId: state.modeId,
+        tonic: state.tonic,
+        instrument: state.instrument,
+        tuningId: page.tuning.id,
+        tuningLabel: page.tuning.label,
+        tempo: state.tempo,
+        loop: this.effectiveLoop().map(chord => ({ ...chord })),
+        loopEdited: page.loopEdited,
+        generatorVersion: MODE_WORKOUT_GENERATOR_VERSION
+      },
+      exercise: exercise.number,
+      replaces: exercise.replaces
+    };
   }
 
   /**
