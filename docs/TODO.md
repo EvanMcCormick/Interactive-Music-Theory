@@ -1,7 +1,9 @@
 # Outstanding
 
 What is known to be left, as of **2026-09-30**, after M4 of the progression composer, M1 and M2
-of the composer editor, and the milestone that makes the GP Viewer the composer shipped. Written
+of the composer editor, and the milestone that makes the GP Viewer the composer shipped; songwriting S1 was added
+on 2026-10-21, and on 2026-12-02 the next milestones of the song sheet and the Mode Workout and the kept proof
+branches, at the end. Written
 because these items were spread across design documents, a roadmap paragraph and a plan's
 hand-check list, and no single place said "here is what is not done".
 
@@ -432,3 +434,40 @@ others: **a progression library**. It would give `GeneratedOrigin.progressionId`
 make the `'foreign'` state in the tracks panel reachable (it is coded and specced but
 cannot occur today), and turn "more than one generated track" from a curiosity into a
 case with a name.
+
+**Songwriting S2 - Sound** is next for the song sheet. S1 has been on `main` since 2026-10-21 (`1f328f6`); S2 to S5 are
+designed in `docs/plans/2026-10-01-songwriting-design.md` and not yet planned. S2 is the song-to-score builder, a
+player, the transport (play, section loop, metronome, count-in), following along, and Send to Composer. It needs a plan
+first. One change to the design to carry into it: the design's "hidden shared player" was dropped while planning the
+Mode Workout, whose page owns a visible alphaTab through a component-level `AlphaTabService` provider
+(`WorkoutScoreComponent`) - the pattern for S2 to reuse rather than building a hidden one. S1's hand check items are
+under "Found in building songwriting S1", above.
+
+**Mode Workout W6 - tuning listening - waits on real takes.** W1 to W6's code has been on `main` since 2026-12-02
+(`efde15b`); its design and record are `docs/plans/2026-12-01-mode-workout-design.md`, its plan
+`docs/plans/2026-12-02-mode-workout-w6.md`. What is left can only be done by playing: Task 8, record exercises 1 and 10
+of A Lydian at 80 and 100 BPM on guitar and bass - as written and with called-out mistakes - correct their marks, and
+Save takes into a folder outside the repository, then freeze them with `client/tools/workout-takes-fixture.cjs`; Task
+9, tune `ON_TIME_SHARE`, `COST` and perhaps a confidence filter against them; Task 10, W6's hand checks. Still owed
+from earlier milestones, each listed at the end of that design doc: W5's hand checks, W4's real-microphone checks, and
+W1-W2's ear check of the 21 loops and the page listen-through.
+
+---
+
+## Proof branches, kept
+
+Three local branches hold the runs that plans were proven on before they were written. Their work is on `main`, so
+they need no further development; but a few of their commits differ from the ones that shipped, so git does not count
+them as merged, and they are kept as the record of each plan as proven. Checked on 2026-12-02, commit by commit,
+against `main`.
+
+- **`proof/gp-composer`** (tip `ad79953`, 2026-09-30): the GP Viewer becoming the composer, proven for
+  `docs/plans/2026-09-30-gp-composer.md`. Six of its twelve commits have a same-named twin on `main` with only the
+  context around them changed by later work; the last, "Delete the GP Viewer", shipped with one more file and a
+  comment corrected from "the app's GP viewer" to "the app's composer".
+- **`proof/gp-composer-merged`** (tip `284fa2f`): the same, with `main` merged in to check it still fitted.
+- **`proof/songwriting-s1`** (tip `2157617`, 2026-10-01): Songwriting S1, proven for
+  `docs/plans/2026-10-01-songwriting-s1.md`. One commit differs: the Chords tab shipped after the next-chord hints, so
+  `main`'s version carries their `spoken` and `hinted` fields.
+
+None is pushed. Delete them with `git branch -D` once the record is no longer wanted - nothing on them is unique work.
